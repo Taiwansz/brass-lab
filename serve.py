@@ -5,6 +5,7 @@ import functools
 import http.server
 import os
 import socketserver
+import sys
 
 
 class BrassHandler(http.server.SimpleHTTPRequestHandler):
@@ -36,7 +37,8 @@ def main():
     socketserver.TCPServer.allow_reuse_address = True
 
     with socketserver.TCPServer((args.host, args.port), handler) as httpd:
-        print(f"BRASS LAB serving at http://{args.host}:{args.port}")
+        if sys.stdout is not None:
+            print(f"BRASS LAB serving at http://{args.host}:{args.port}", flush=True)
         httpd.serve_forever()
 
 
