@@ -46,7 +46,7 @@ const state = {
   valveMode: "latch", // "latch" | "hold"
   breath: 0.72,
   reverbMix: 0.28,
-  vibratoDepth: 0.0,
+  vibratoDepth: 0.18,
   cameraPreset: "studio",
   blowing: false,
   micActive: false,
@@ -763,7 +763,7 @@ function tickSongTimeline(nowMs) {
       state.blowing = true;
       playback.noteCurrentlyOn = true;
       syncState();
-      synth.noteOn();
+      synth.noteOn({ articulation: step.articulation || "marcato" });
     }
     syncState();
   } else if (!step.isRest && playback.noteCurrentlyOn) {
