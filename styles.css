@@ -365,7 +365,7 @@ body {
 .sliders-stack {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .slider-ctrl {
@@ -508,9 +508,161 @@ body {
 
 .drill-status {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--muted);
-  line-height: 1.4;
+  line-height: 1.35;
+}
+
+/* Repertorio & Abas do Player */
+.player-card {
+  gap: 7px;
+}
+
+.player-head {
+  gap: 6px;
+}
+
+.player-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: rgba(7, 8, 10, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.tab-pill {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab-pill.is-active {
+  background: var(--brass);
+  color: #0b0c0e;
+}
+
+.player-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.player-pane[hidden] {
+  display: none;
+}
+
+.song-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.song-speed-ctrl {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.song-speed-ctrl span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.song-speed-ctrl strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  color: var(--ivory);
+}
+
+.song-speed-ctrl input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(242, 239, 232, 0.14);
+}
+
+.song-speed-ctrl input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--brass-bright);
+  border: 1.5px solid #101216;
+  cursor: pointer;
+}
+
+.song-speed-ctrl input[type="range"]::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--brass-bright);
+  border: 1.5px solid #101216;
+  cursor: pointer;
+}
+
+.auto-trigger-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--border-subtle);
+  background: rgba(7, 8, 10, 0.62);
+  color: var(--ivory);
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.auto-trigger-pill input {
+  accent-color: var(--brass);
+  margin: 0;
+  cursor: pointer;
+}
+
+.progress-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(242, 239, 232, 0.12);
+  overflow: hidden;
+}
+
+.progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brass), var(--brass-bright));
+  transition: width 120ms linear;
+}
+
+.player-ticker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.66rem;
+  color: var(--brass-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
 }
 
 /* Canvas Wrappers */

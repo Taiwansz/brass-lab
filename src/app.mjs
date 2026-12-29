@@ -10,6 +10,7 @@ import {
   suggestFingering,
   midiToNoteName,
 } from "./acoustics.mjs";
+import { REPERTOIRE, compileSongForInstrument } from "./repertoire.mjs";
 import { createBrassStage3D } from "./brass-stage-3d.mjs";
 import { BrassSynth } from "./synth.mjs";
 import { MicTuner } from "./tuner.mjs";
@@ -46,7 +47,10 @@ const state = {
   micActive: false,
   micReading: null,
   drillRunning: false,
+  songRunning: false,
   drillTimers: [],
+  songSpeed: 1.0,
+  autoTrigger: true,
   smoothedCents: 0,
 };
 
@@ -90,6 +94,16 @@ const els = {
   reverbVal: document.getElementById("reverbVal"),
   vibratoSlider: document.getElementById("vibratoSlider"),
   vibratoVal: document.getElementById("vibratoVal"),
+  songsPane: document.getElementById("songsPane"),
+  drillsPane: document.getElementById("drillsPane"),
+  songSelect: document.getElementById("songSelect"),
+  songSpeedSlider: document.getElementById("songSpeedSlider"),
+  songBpmVal: document.getElementById("songBpmVal"),
+  autoTriggerChk: document.getElementById("autoTriggerChk"),
+  playSongBtn: document.getElementById("playSongBtn"),
+  stopSongBtn: document.getElementById("stopSongBtn"),
+  playerProgressBar: document.getElementById("playerProgressBar"),
+  playerTicker: document.getElementById("playerTicker"),
   drillSelect: document.getElementById("drillSelect"),
   playDrillBtn: document.getElementById("playDrillBtn"),
   stopDrillBtn: document.getElementById("stopDrillBtn"),
@@ -533,18 +547,135 @@ function syncState() {
     : getAudioStatePt(synth.getAudioState());
 }
 
-function stopDrill() {
+function updateSongMeta() {
+  if (!els.songSelect || !els.songBpmVal) return;
+  const song = REPERTOIRE.find((item) => item.id === els.songSelect.value) || REPERTOIRE[0];
+  if (!song) return;
+  const bpm = Math.round(song.bpm * state.songSpeed);
+  els.songBpmVal.textContent = `${bpm} BPM`;
+  if (!state.songRunning && els.playerTicker) {
+    els.playerTicker.textContent = `Pronto · ${song.shortTitle || song.title} (${song.composer})`;
+  }
+}
+
+function stopPlayback() {
   state.drillTimers.forEach((id) => clearTimeout(id));
   state.drillTimers = [];
-  if (state.drillRunning) {
+  if (state.drillRunning || state.songRunning) {
     state.drillRunning = false;
+    state.songRunning = false;
     state.blowing = false;
     synth.noteOff();
   }
-  els.playDrillBtn.disabled = false;
-  els.stopDrillBtn.disabled = true;
-  els.drillStepLabel.textContent = "PRONTO";
+  if (els.playDrillBtn) els.playDrillBtn.disabled = false;
+  if (els.stopDrillBtn) els.stopDrillBtn.disabled = true;
+  if (els.playSongBtn) els.playSongBtn.disabled = false;
+  if (els.stopSongBtn) els.stopSongBtn.disabled = true;
+  if (els.drillStepLabel) els.drillStepLabel.textContent = "PRONTO";
   syncState();
+}
+
+function stopDrill() {
+  stopPlayback();
+}
+
+function playSong(explicitId) {
+  stopPlayback();
+  if (state.micActive) toggleMic();
+
+  const targetId =
+    explicitId && REPERTOIRE.some((item) => item.id === explicitId)
+      ? explicitId
+      : els.songSelect?.value || REPERTOIRE[0]?.id;
+  if (els.songSelect && targetId) {
+    els.songSelect.value = targetId;
+  }
+
+  let compiled;
+  try {
+    compiled = compileSongForInstrument(targetId, state.instrumentKey, state.songSpeed);
+  } catch (err) {
+    if (els.playerTicker) els.playerTicker.textContent = `Erro: ${err.message}`;
+    return;
+  }
+
+  state.songRunning = true;
+  if (els.playSongBtn) els.playSongBtn.disabled = true;
+  if (els.stopSongBtn) els.stopSongBtn.disabled = false;
+  if (els.playDrillBtn) els.playDrillBtn.disabled = true;
+  if (els.playerProgressBar) els.playerProgressBar.style.width = "0%";
+  updateSongMeta();
+  synth.ensureContext();
+
+  const { song, steps, totalDurationMs } = compiled;
+  const inst = INSTRUMENTS[state.instrumentKey];
+  let offsetMs = 0;
+
+  steps.forEach((step, idx) => {
+    const startTimer = setTimeout(() => {
+      if (!state.songRunning) return;
+      const pct = Math.min(100, Math.round(((idx + 1) / steps.length) * 100));
+      if (els.playerProgressBar) els.playerProgressBar.style.width = `${pct}%`;
+      if (els.drillStepLabel) {
+        els.drillStepLabel.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length}`;
+      }
+
+      if (step.isRest) {
+        state.blowing = false;
+        synth.noteOff();
+        if (els.playerTicker) {
+          els.playerTicker.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length} · Pausa`;
+        }
+        syncState();
+        return;
+      }
+
+      state.activeValves = [...step.valves];
+      state.partial = step.partial;
+      state.breath = step.breath ?? 0.76;
+      if (els.breathSlider) els.breathSlider.value = String(Math.round(state.breath * 100));
+      if (els.breathVal) els.breathVal.textContent = `${Math.round(state.breath * 100)}%`;
+
+      if (inst.hasThirdSlideTrigger && state.autoTrigger) {
+        state.thirdSlideCm = Math.max(
+          0,
+          Math.min(inst.thirdSlideMaxCm ?? 3.5, step.recommendedSlidePullCm ?? 0)
+        );
+        if (els.thirdSlideSlider) els.thirdSlideSlider.value = String(state.thirdSlideCm);
+      }
+
+      state.blowing = true;
+      const nextNote = steps.slice(idx + 1).find((s) => !s.isRest);
+      const nextTxt = nextNote ? ` -> ${nextNote.writtenLabelPt} [${nextNote.fingeringLabelPt}]` : "";
+      if (els.playerTicker) {
+        els.playerTicker.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length} · ${step.writtenLabelPt} [${step.fingeringLabelPt}]${nextTxt}`;
+      }
+      syncState();
+      synth.noteOn();
+
+      const gateMs = Math.max(45, Math.round(step.durationMs * step.gateRatio));
+      if (gateMs < step.durationMs - 15) {
+        const offTimer = setTimeout(() => {
+          if (!state.songRunning) return;
+          state.blowing = false;
+          synth.noteOff();
+          syncState();
+        }, gateMs);
+        state.drillTimers.push(offTimer);
+      }
+    }, offsetMs);
+    state.drillTimers.push(startTimer);
+    offsetMs += step.durationMs;
+  });
+
+  const endTimer = setTimeout(() => {
+    if (els.playerProgressBar) els.playerProgressBar.style.width = "100%";
+    if (els.playerTicker) {
+      els.playerTicker.textContent = `Concluído · ${song.shortTitle || song.title}`;
+    }
+    stopPlayback();
+  }, totalDurationMs + 140);
+  state.drillTimers.push(endTimer);
 }
 
 function playDrill(explicitKey) {
@@ -731,6 +862,39 @@ els.vibratoSlider.addEventListener("input", () => {
   syncState();
 });
 
+document.querySelectorAll("[data-player-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const tab = btn.dataset.playerTab;
+    document.querySelectorAll("[data-player-tab]").forEach((b) => {
+      const active = b.dataset.playerTab === tab;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-selected", String(active));
+    });
+    if (els.songsPane) els.songsPane.hidden = tab !== "songs";
+    if (els.drillsPane) els.drillsPane.hidden = tab !== "drills";
+  });
+});
+
+if (els.songSelect) {
+  els.songSelect.addEventListener("change", () => {
+    updateSongMeta();
+    if (state.songRunning) playSong(els.songSelect.value);
+  });
+}
+if (els.songSpeedSlider) {
+  els.songSpeedSlider.addEventListener("input", () => {
+    state.songSpeed = Number(els.songSpeedSlider.value);
+    updateSongMeta();
+  });
+}
+if (els.autoTriggerChk) {
+  els.autoTriggerChk.addEventListener("change", () => {
+    state.autoTrigger = Boolean(els.autoTriggerChk.checked);
+  });
+}
+if (els.playSongBtn) els.playSongBtn.addEventListener("click", () => playSong());
+if (els.stopSongBtn) els.stopSongBtn.addEventListener("click", stopPlayback);
+
 els.playDrillBtn.addEventListener("click", () => playDrill());
 els.stopDrillBtn.addEventListener("click", stopDrill);
 
@@ -893,6 +1057,7 @@ function animate(nowMs) {
 
 // Inicialização
 populateDrillOptions();
+updateSongMeta();
 buildValveButtons();
 buildPartialButtons();
 buildNoteRibbon();
@@ -902,6 +1067,7 @@ requestAnimationFrame(animate);
 // Contrato de inspeção e controle automatizado
 window.__BRASS_LAB__ = {
   getState: () => ({ ...state, acoustic: getAcoustic() }),
+  getRepertoire: () => REPERTOIRE.map((s) => ({ id: s.id, title: s.title, composer: s.composer, bpm: s.bpm, group: s.group })),
   setInstrument: (key) => switchInstrument(key),
   setValves: (arr) => {
     state.activeValves = Array.isArray(arr) ? arr.slice().sort((a, b) => a - b) : [];
@@ -913,6 +1079,8 @@ window.__BRASS_LAB__ = {
   },
   setThirdSlide: (cm) => setThirdSlide(cm),
   setCameraPreset: (preset) => setCameraPreset(preset),
+  playSong,
+  stopPlayback,
   playDrill,
   stopDrill,
 };

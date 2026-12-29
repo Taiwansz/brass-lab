@@ -19,6 +19,12 @@ Bancada acústica interativa em **3D WebGL (Three.js offline)**, sintetizador f�
   - Mostrador analógico de afinação (`-50` a `+50 cents`) com estados em PT-BR (**AFINADO**, **ALTO**, **BAIXO**, **SEM SINAL**).
   - Simulação em tempo real da onda estacionária de pressão no tubo cônico (**BOCAL**, **TUBO ABERTO**, **+PISTOS**).
   - Analisador de **Espectro Harmônico (f1–f10)** com retenção de pico.
+- **Repertório Automático (12 Músicas em `src/repertoire.mjs`)**:
+  - **Pop Atual / JVKE:** *golden hour (Intro + Refrão)*, *this is what falling in love feels like* e *her (Tema Lírico)*.
+  - **Clássico & Ópera:** *Hino à Alegria* (Beethoven), *Marcha Triunfal de Aida* (Verdi), *Abertura Guilherme Tell* (Rossini) e *Sinfonia do Novo Mundo - Largo* (Dvořák).
+  - **Cinema & Sinfônico:** *Assim Falou Zaratustra (2001)* (Strauss) e *Na Gruta do Rei da Montanha* (Grieg).
+  - **Jazz, Ragtime & Brasil:** *When the Saints Go Marching In*, *Tico-Tico no Fubá* (Zequinha de Abreu) e *The Entertainer* (Scott Joplin).
+  - Articulação real (`staccato`, `marcato`, `legato` e pausas), controle de velocidade (`0.7x–1.3x` com BPM ao vivo), compensação automática da 3ª bomba (**Auto 3ª**) e ticker de notas em tempo real.
 - **Estudos Automatizados**:
   - Prova de Afinação (`1-3` vs gatilho / `4º pisto`), Extensão 3P e Harmônicos, Flexibilidade Labial, Coral Solene (`Mib` / `Sib`) e Descida Cromática.
 

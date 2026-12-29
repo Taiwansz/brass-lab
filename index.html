@@ -116,26 +116,77 @@
         </div>
       </section>
 
-      <section class="glass-panel rail-card">
-        <div class="card-head">
-          <span class="section-tag">Estudos Automatizados</span>
+      <section id="playerCard" class="glass-panel rail-card player-card">
+        <div class="card-head player-head">
+          <div class="player-tabs" role="tablist" aria-label="Alternar músicas e estudos">
+            <button type="button" class="tab-pill is-active" data-player-tab="songs" role="tab" aria-selected="true">Músicas (12)</button>
+            <button type="button" class="tab-pill" data-player-tab="drills" role="tab" aria-selected="false">Estudos (5)</button>
+          </div>
           <span id="drillStepLabel" class="mono-meta">PRONTO</span>
         </div>
 
-        <select id="drillSelect" class="ctrl-select" aria-label="Selecionar estudo automatizado">
-          <option value="prova_afinacao">Prova Afinação (1-3 / 3ª Bomba)</option>
-          <option value="extensao_3p">Extensão 3P e Harmônicos</option>
-          <option value="flexibilidade">Flexibilidade Labial</option>
-          <option value="coral_solene">Coral Solene (Mib / Sib)</option>
-          <option value="cromatica">Descida Cromática</option>
-        </select>
+        <div id="songsPane" class="player-pane">
+          <select id="songSelect" class="ctrl-select" aria-label="Selecionar música do repertório">
+            <optgroup label="Pop Atual / JVKE">
+              <option value="jvke_golden_hour" selected>golden hour — JVKE</option>
+              <option value="jvke_falling_in_love">falling in love — JVKE</option>
+              <option value="jvke_her">her — JVKE</option>
+            </optgroup>
+            <optgroup label="Clássico &amp; Ópera">
+              <option value="hino_alegria">Hino à Alegria — Beethoven</option>
+              <option value="aida_marcha">Marcha de Aida — Verdi</option>
+              <option value="guilherme_tell">Guilherme Tell — Rossini</option>
+              <option value="novo_mundo">Novo Mundo (Largo) — Dvořák</option>
+            </optgroup>
+            <optgroup label="Cinema &amp; Sinfônico">
+              <option value="zaratustra">Zaratustra (2001) — Strauss</option>
+              <option value="gruta_montanha">Rei da Montanha — Grieg</option>
+            </optgroup>
+            <optgroup label="Jazz, Ragtime &amp; Brasil">
+              <option value="when_the_saints">When the Saints — Jazz</option>
+              <option value="tico_tico">Tico-Tico no Fubá — Zequinha</option>
+              <option value="the_entertainer">The Entertainer — Joplin</option>
+            </optgroup>
+          </select>
 
-        <div class="drill-actions">
-          <button type="button" id="playDrillBtn" class="ctrl-btn-brass">Tocar Estudo</button>
-          <button type="button" id="stopDrillBtn" class="ctrl-btn-ghost" disabled>Parar</button>
+          <div class="song-meta-row">
+            <label class="song-speed-ctrl" for="songSpeedSlider">
+              <span>Tempo <strong id="songBpmVal" class="num-val">94 BPM</strong></span>
+              <input id="songSpeedSlider" type="range" min="0.7" max="1.3" step="0.05" value="1" />
+            </label>
+            <label class="auto-trigger-pill" title="Puxar 3ª bomba automaticamente ao tocar 1-3 ou 1-2-3">
+              <input id="autoTriggerChk" type="checkbox" checked />
+              <span>Auto 3ª</span>
+            </label>
+          </div>
+
+          <div class="drill-actions">
+            <button type="button" id="playSongBtn" class="ctrl-btn-brass">Tocar Música</button>
+            <button type="button" id="stopSongBtn" class="ctrl-btn-ghost" disabled>Parar</button>
+          </div>
+
+          <div class="progress-track" aria-hidden="true">
+            <div id="playerProgressBar" class="progress-fill"></div>
+          </div>
+          <p id="playerTicker" class="player-ticker">Pronto · golden hour (Mi maior)</p>
         </div>
 
-        <p id="drillStatus" class="drill-status">Selecione um estudo para automatizar pistos e gatilho.</p>
+        <div id="drillsPane" class="player-pane" hidden>
+          <select id="drillSelect" class="ctrl-select" aria-label="Selecionar estudo automatizado">
+            <option value="prova_afinacao">Prova Afinação (1-3 / 3ª Bomba)</option>
+            <option value="extensao_3p">Extensão 3P e Harmônicos</option>
+            <option value="flexibilidade">Flexibilidade Labial</option>
+            <option value="coral_solene">Coral Solene (Mib / Sib)</option>
+            <option value="cromatica">Descida Cromática</option>
+          </select>
+
+          <div class="drill-actions">
+            <button type="button" id="playDrillBtn" class="ctrl-btn-brass">Tocar Estudo</button>
+            <button type="button" id="stopDrillBtn" class="ctrl-btn-ghost" disabled>Parar</button>
+          </div>
+
+          <p id="drillStatus" class="drill-status">Selecione um estudo para automatizar pistos e gatilho.</p>
+        </div>
       </section>
     </aside>
 
