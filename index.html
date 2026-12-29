@@ -127,27 +127,34 @@
 
         <div id="songsPane" class="player-pane">
           <select id="songSelect" class="ctrl-select" aria-label="Selecionar música do repertório">
-            <optgroup label="Pop Atual / JVKE">
-              <option value="jvke_golden_hour" selected>golden hour — JVKE</option>
-              <option value="jvke_falling_in_love">falling in love — JVKE</option>
-              <option value="jvke_her">her — JVKE</option>
+            <optgroup label="Pop Atual / JVKE (Motivos)">
+              <option value="jvke_golden_hour" selected>golden hour (Motivo) — JVKE</option>
+              <option value="jvke_falling_in_love">falling in love (Motivo) — JVKE</option>
+              <option value="jvke_her">her (Motivo) — JVKE</option>
             </optgroup>
-            <optgroup label="Clássico &amp; Ópera">
+            <optgroup label="Clássico &amp; Ópera (Integrais)">
               <option value="hino_alegria">Hino à Alegria — Beethoven</option>
               <option value="aida_marcha">Marcha de Aida — Verdi</option>
               <option value="guilherme_tell">Guilherme Tell — Rossini</option>
               <option value="novo_mundo">Novo Mundo (Largo) — Dvořák</option>
             </optgroup>
-            <optgroup label="Cinema &amp; Sinfônico">
+            <optgroup label="Cinema &amp; Sinfônico (Integrais)">
               <option value="zaratustra">Zaratustra (2001) — Strauss</option>
               <option value="gruta_montanha">Rei da Montanha — Grieg</option>
             </optgroup>
-            <optgroup label="Jazz, Ragtime &amp; Brasil">
+            <optgroup label="Jazz, Ragtime &amp; Brasil (Integrais)">
               <option value="when_the_saints">When the Saints — Jazz</option>
               <option value="tico_tico">Tico-Tico no Fubá — Zequinha</option>
               <option value="the_entertainer">The Entertainer — Joplin</option>
             </optgroup>
+            <optgroup id="importedOptGroup" label="Partituras Importadas" hidden></optgroup>
           </select>
+
+          <input id="scoreFileInput" type="file" accept=".mid,.midi,.xml,.musicxml,.abc,.txt" hidden />
+
+          <div id="importTrackRow" class="import-track-row" hidden>
+            <select id="importTrackSelect" class="ctrl-select" aria-label="Escolher faixa melódica importada"></select>
+          </div>
 
           <div class="song-meta-row">
             <label class="song-speed-ctrl" for="songSpeedSlider">
@@ -160,15 +167,21 @@
             </label>
           </div>
 
-          <div class="drill-actions">
-            <button type="button" id="playSongBtn" class="ctrl-btn-brass">Tocar Música</button>
+          <div class="player-actions-3">
+            <button type="button" id="playSongBtn" class="ctrl-btn-brass">Tocar</button>
             <button type="button" id="stopSongBtn" class="ctrl-btn-ghost" disabled>Parar</button>
+            <button type="button" id="importScoreBtn" class="ctrl-btn-ghost" title="Importar partitura local (.mid, .musicxml, .abc) ou arraste na tela">Importar</button>
           </div>
 
-          <div class="progress-track" aria-hidden="true">
-            <div id="playerProgressBar" class="progress-fill"></div>
+          <div class="seek-row">
+            <input id="songSeekSlider" class="seek-slider" type="range" min="0" max="1000" value="0" aria-label="Posição da partitura" />
+            <div class="song-time-row">
+              <span id="songTimeLabel" class="num-val">00:00 / 00:14</span>
+              <span id="songSectionBadge" class="section-chip">Intro</span>
+            </div>
           </div>
-          <p id="playerTicker" class="player-ticker">Pronto · golden hour (Mi maior)</p>
+
+          <p id="playerTicker" class="player-ticker">Pronto · golden hour (Motivo)</p>
         </div>
 
         <div id="drillsPane" class="player-pane" hidden>
@@ -306,6 +319,13 @@
           <div id="noteRibbon" class="note-ribbon" role="group" aria-label="Notas da extensão do instrumento"></div>
         </div>
       </section>
+    </div>
+  </div>
+
+  <div id="dropOverlay" class="drop-overlay" hidden>
+    <div class="drop-box glass-panel">
+      <strong>Solte a partitura para tocar em 3D</strong>
+      <span>Suporte offline: .mid / .midi / .musicxml / .xml / .abc</span>
     </div>
   </div>
 

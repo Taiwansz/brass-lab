@@ -10,7 +10,12 @@ import {
   suggestFingering,
   midiToNoteName,
 } from "./acoustics.mjs";
-import { REPERTOIRE, compileSongForInstrument } from "./repertoire.mjs";
+import {
+  REPERTOIRE,
+  compileSongForInstrument,
+  compileCustomTrack,
+} from "./repertoire.mjs";
+import { parseScoreFile } from "./score-importer.mjs";
 import { createBrassStage3D } from "./brass-stage-3d.mjs";
 import { BrassSynth } from "./synth.mjs";
 import { MicTuner } from "./tuner.mjs";
@@ -48,10 +53,21 @@ const state = {
   micReading: null,
   drillRunning: false,
   songRunning: false,
+  songPaused: false,
   drillTimers: [],
   songSpeed: 1.0,
   autoTrigger: true,
   smoothedCents: 0,
+};
+
+const importedScores = new Map();
+const playback = {
+  compiled: null,
+  songId: null,
+  elapsedMs: 0,
+  lastTickMs: 0,
+  activeStepIdx: -1,
+  noteCurrentlyOn: false,
 };
 
 const els = {
@@ -97,13 +113,21 @@ const els = {
   songsPane: document.getElementById("songsPane"),
   drillsPane: document.getElementById("drillsPane"),
   songSelect: document.getElementById("songSelect"),
+  importedOptGroup: document.getElementById("importedOptGroup"),
+  scoreFileInput: document.getElementById("scoreFileInput"),
+  importScoreBtn: document.getElementById("importScoreBtn"),
+  importTrackRow: document.getElementById("importTrackRow"),
+  importTrackSelect: document.getElementById("importTrackSelect"),
   songSpeedSlider: document.getElementById("songSpeedSlider"),
   songBpmVal: document.getElementById("songBpmVal"),
   autoTriggerChk: document.getElementById("autoTriggerChk"),
   playSongBtn: document.getElementById("playSongBtn"),
   stopSongBtn: document.getElementById("stopSongBtn"),
-  playerProgressBar: document.getElementById("playerProgressBar"),
+  songSeekSlider: document.getElementById("songSeekSlider"),
+  songTimeLabel: document.getElementById("songTimeLabel"),
+  songSectionBadge: document.getElementById("songSectionBadge"),
   playerTicker: document.getElementById("playerTicker"),
+  dropOverlay: document.getElementById("dropOverlay"),
   drillSelect: document.getElementById("drillSelect"),
   playDrillBtn: document.getElementById("playDrillBtn"),
   stopDrillBtn: document.getElementById("stopDrillBtn"),
@@ -547,31 +571,113 @@ function syncState() {
     : getAudioStatePt(synth.getAudioState());
 }
 
+function fmtTime(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function getSongObjById(id) {
+  if (importedScores.has(id)) return importedScores.get(id);
+  return REPERTOIRE.find((item) => item.id === id) || REPERTOIRE[0];
+}
+
+function compileSelectedSong(songId) {
+  const id = songId || els.songSelect?.value || REPERTOIRE[0]?.id;
+  if (importedScores.has(id)) {
+    const score = importedScores.get(id);
+    const trackIdx = Number(els.importTrackSelect?.value ?? score.defaultTrackIndex ?? 0);
+    // Compile at speed 1.0 so live speed multiplier scales playback time smoothly!
+    return compileCustomTrack(score, trackIdx, state.instrumentKey, 1.0);
+  }
+  return compileSongForInstrument(id, state.instrumentKey, 1.0);
+}
+
+function refreshImportTrackUI(songObj) {
+  if (!els.importTrackRow || !els.importTrackSelect) return;
+  if (songObj && songObj.isImported && Array.isArray(songObj.tracks) && songObj.tracks.length > 1) {
+    els.importTrackSelect.innerHTML = "";
+    songObj.tracks.forEach((tr) => {
+      const opt = document.createElement("option");
+      opt.value = String(tr.index);
+      opt.textContent = `${tr.name} (${tr.noteCount} notas)`;
+      els.importTrackSelect.appendChild(opt);
+    });
+    els.importTrackSelect.value = String(songObj.defaultTrackIndex ?? 0);
+    els.importTrackRow.hidden = false;
+  } else {
+    els.importTrackRow.hidden = true;
+    els.importTrackSelect.innerHTML = "";
+  }
+}
+
+function updateTimelineUI() {
+  const compiled = playback.compiled;
+  if (!compiled) return;
+  const total = Math.max(1, compiled.totalDurationMs);
+  const clamped = Math.max(0, Math.min(total, playback.elapsedMs));
+  const frac = clamped / total;
+  if (els.songSeekSlider) els.songSeekSlider.value = String(Math.round(frac * 1000));
+  if (els.songTimeLabel) {
+    els.songTimeLabel.textContent = `${fmtTime(clamped / state.songSpeed)} / ${fmtTime(total / state.songSpeed)}`;
+  }
+}
+
 function updateSongMeta() {
   if (!els.songSelect || !els.songBpmVal) return;
-  const song = REPERTOIRE.find((item) => item.id === els.songSelect.value) || REPERTOIRE[0];
+  const song = getSongObjById(els.songSelect.value);
   if (!song) return;
+  refreshImportTrackUI(song);
   const bpm = Math.round(song.bpm * state.songSpeed);
   els.songBpmVal.textContent = `${bpm} BPM`;
-  if (!state.songRunning && els.playerTicker) {
-    els.playerTicker.textContent = `Pronto · ${song.shortTitle || song.title} (${song.composer})`;
+
+  if (!state.songRunning && !state.songPaused) {
+    try {
+      const compiled = compileSelectedSong(song.id);
+      playback.compiled = compiled;
+      playback.songId = song.id;
+      playback.elapsedMs = 0;
+      playback.activeStepIdx = -1;
+      updateTimelineUI();
+      if (els.songSectionBadge) {
+        els.songSectionBadge.textContent = compiled.steps[0]?.section || "Pronto";
+      }
+      if (els.playerTicker) {
+        const tag = song.isExcerpt ? "Motivo" : song.isImported ? "Importada" : "Integral";
+        const base = song.shortTitle || song.title;
+        els.playerTicker.textContent = base.includes(tag)
+          ? `Pronto · ${base}`
+          : `Pronto · ${base} (${tag})`;
+      }
+    } catch (err) {
+      if (els.playerTicker) els.playerTicker.textContent = `Erro: ${err.message}`;
+    }
   }
 }
 
 function stopPlayback() {
   state.drillTimers.forEach((id) => clearTimeout(id));
   state.drillTimers = [];
-  if (state.drillRunning || state.songRunning) {
+  if (state.drillRunning || state.songRunning || playback.noteCurrentlyOn) {
     state.drillRunning = false;
     state.songRunning = false;
+    state.songPaused = false;
     state.blowing = false;
+    playback.noteCurrentlyOn = false;
     synth.noteOff();
   }
+  playback.elapsedMs = 0;
+  playback.activeStepIdx = -1;
   if (els.playDrillBtn) els.playDrillBtn.disabled = false;
   if (els.stopDrillBtn) els.stopDrillBtn.disabled = true;
-  if (els.playSongBtn) els.playSongBtn.disabled = false;
+  if (els.playSongBtn) {
+    els.playSongBtn.disabled = false;
+    els.playSongBtn.textContent = "Tocar";
+  }
   if (els.stopSongBtn) els.stopSongBtn.disabled = true;
   if (els.drillStepLabel) els.drillStepLabel.textContent = "PRONTO";
+  updateTimelineUI();
   syncState();
 }
 
@@ -579,103 +685,208 @@ function stopDrill() {
   stopPlayback();
 }
 
-function playSong(explicitId) {
-  stopPlayback();
-  if (state.micActive) toggleMic();
+function applyStepVisuals(step, steps) {
+  if (els.drillStepLabel) {
+    els.drillStepLabel.textContent = `${String(step.index + 1).padStart(2, "0")}/${steps.length}`;
+  }
+  if (els.songSectionBadge && step.section) {
+    els.songSectionBadge.textContent = step.section;
+  }
 
+  if (step.isRest) {
+    if (els.playerTicker) {
+      els.playerTicker.textContent = `${String(step.index + 1).padStart(2, "0")}/${steps.length} · Pausa`;
+    }
+    return;
+  }
+
+  const inst = INSTRUMENTS[state.instrumentKey];
+  state.activeValves = [...step.valves];
+  state.partial = step.partial;
+  state.breath = step.breath ?? 0.76;
+  if (els.breathSlider) els.breathSlider.value = String(Math.round(state.breath * 100));
+  if (els.breathVal) els.breathVal.textContent = `${Math.round(state.breath * 100)}%`;
+
+  if (inst.hasThirdSlideTrigger && state.autoTrigger) {
+    state.thirdSlideCm = Math.max(
+      0,
+      Math.min(inst.thirdSlideMaxCm ?? 3.5, step.recommendedSlidePullCm ?? 0)
+    );
+    if (els.thirdSlideSlider) els.thirdSlideSlider.value = String(state.thirdSlideCm);
+  }
+
+  const nextNote = steps.slice(step.index + 1).find((s) => !s.isRest);
+  const nextTxt = nextNote ? ` -> ${nextNote.writtenLabelPt} [${nextNote.fingeringLabelPt}]` : "";
+  if (els.playerTicker) {
+    els.playerTicker.textContent = `${String(step.index + 1).padStart(2, "0")}/${steps.length} · ${step.writtenLabelPt} [${step.fingeringLabelPt}]${nextTxt}`;
+  }
+}
+
+function findStepIndexAt(steps, elapsedMs) {
+  let lo = 0;
+  let hi = steps.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (elapsedMs < steps[mid].startMs) hi = mid - 1;
+    else if (elapsedMs >= steps[mid].endMs) lo = mid + 1;
+    else return mid;
+  }
+  return steps.length - 1;
+}
+
+function tickSongTimeline(nowMs) {
+  if (!state.songRunning || !playback.compiled) return;
+  const dt = Math.max(0, Math.min(80, nowMs - playback.lastTickMs));
+  playback.lastTickMs = nowMs;
+  playback.elapsedMs += dt * state.songSpeed;
+
+  const { compiled } = playback;
+  if (playback.elapsedMs >= compiled.totalDurationMs) {
+    const title = compiled.song.shortTitle || compiled.song.title;
+    stopPlayback();
+    if (els.playerTicker) els.playerTicker.textContent = `Concluído · ${title}`;
+    return;
+  }
+
+  const idx = findStepIndexAt(compiled.steps, playback.elapsedMs);
+  const step = compiled.steps[idx];
+  const localMs = playback.elapsedMs - step.startMs;
+
+  if (idx !== playback.activeStepIdx) {
+    playback.activeStepIdx = idx;
+    applyStepVisuals(step, compiled.steps);
+    if (step.isRest) {
+      state.blowing = false;
+      playback.noteCurrentlyOn = false;
+      synth.noteOff();
+    } else {
+      state.blowing = true;
+      playback.noteCurrentlyOn = true;
+      syncState();
+      synth.noteOn();
+    }
+    syncState();
+  } else if (!step.isRest && playback.noteCurrentlyOn) {
+    const gateMs = Math.max(45, step.durationMs * step.gateRatio);
+    if (gateMs < step.durationMs - 18 && localMs >= gateMs) {
+      state.blowing = false;
+      playback.noteCurrentlyOn = false;
+      synth.noteOff();
+      syncState();
+    }
+  }
+
+  updateTimelineUI();
+}
+
+function playSong(explicitId) {
   const targetId =
-    explicitId && REPERTOIRE.some((item) => item.id === explicitId)
+    explicitId && (importedScores.has(explicitId) || REPERTOIRE.some((item) => item.id === explicitId))
       ? explicitId
       : els.songSelect?.value || REPERTOIRE[0]?.id;
-  if (els.songSelect && targetId) {
-    els.songSelect.value = targetId;
+
+  if (state.songRunning && !explicitId) {
+    // Pausar
+    state.songRunning = false;
+    state.songPaused = true;
+    state.blowing = false;
+    playback.noteCurrentlyOn = false;
+    synth.noteOff();
+    if (els.playSongBtn) els.playSongBtn.textContent = "Retomar";
+    syncState();
+    return;
   }
+
+  if (state.songPaused && !explicitId && playback.songId === targetId && playback.compiled) {
+    // Retomar
+    state.songPaused = false;
+    state.songRunning = true;
+    playback.lastTickMs = performance.now();
+    playback.activeStepIdx = -1;
+    if (els.playSongBtn) els.playSongBtn.textContent = "Pausar";
+    synth.ensureContext();
+    return;
+  }
+
+  stopPlayback();
+  if (state.micActive) toggleMic();
+  if (els.songSelect && targetId) els.songSelect.value = targetId;
 
   let compiled;
   try {
-    compiled = compileSongForInstrument(targetId, state.instrumentKey, state.songSpeed);
+    compiled = compileSelectedSong(targetId);
   } catch (err) {
     if (els.playerTicker) els.playerTicker.textContent = `Erro: ${err.message}`;
     return;
   }
 
+  playback.compiled = compiled;
+  playback.songId = targetId;
+  playback.elapsedMs = 0;
+  playback.lastTickMs = performance.now();
+  playback.activeStepIdx = -1;
+  playback.noteCurrentlyOn = false;
+
   state.songRunning = true;
-  if (els.playSongBtn) els.playSongBtn.disabled = true;
+  state.songPaused = false;
+  if (els.songBpmVal && compiled.song?.bpm) {
+    els.songBpmVal.textContent = `${Math.round(compiled.song.bpm * state.songSpeed)} BPM`;
+  }
+  if (els.playSongBtn) els.playSongBtn.textContent = "Pausar";
   if (els.stopSongBtn) els.stopSongBtn.disabled = false;
   if (els.playDrillBtn) els.playDrillBtn.disabled = true;
-  if (els.playerProgressBar) els.playerProgressBar.style.width = "0%";
-  updateSongMeta();
   synth.ensureContext();
+  updateTimelineUI();
+  tickSongTimeline(performance.now());
+}
 
-  const { song, steps, totalDurationMs } = compiled;
-  const inst = INSTRUMENTS[state.instrumentKey];
-  let offsetMs = 0;
+function seekSong(fraction) {
+  if (!playback.compiled) updateSongMeta();
+  if (!playback.compiled) return;
+  const f = Math.max(0, Math.min(1, Number(fraction) || 0));
+  playback.elapsedMs = f * playback.compiled.totalDurationMs;
+  playback.activeStepIdx = -1;
+  const idx = findStepIndexAt(playback.compiled.steps, playback.elapsedMs);
+  const step = playback.compiled.steps[idx];
+  if (step) {
+    applyStepVisuals(step, playback.compiled.steps);
+    syncState();
+  }
+  updateTimelineUI();
+}
 
-  steps.forEach((step, idx) => {
-    const startTimer = setTimeout(() => {
-      if (!state.songRunning) return;
-      const pct = Math.min(100, Math.round(((idx + 1) / steps.length) * 100));
-      if (els.playerProgressBar) els.playerProgressBar.style.width = `${pct}%`;
-      if (els.drillStepLabel) {
-        els.drillStepLabel.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length}`;
-      }
-
-      if (step.isRest) {
-        state.blowing = false;
-        synth.noteOff();
-        if (els.playerTicker) {
-          els.playerTicker.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length} · Pausa`;
-        }
-        syncState();
-        return;
-      }
-
-      state.activeValves = [...step.valves];
-      state.partial = step.partial;
-      state.breath = step.breath ?? 0.76;
-      if (els.breathSlider) els.breathSlider.value = String(Math.round(state.breath * 100));
-      if (els.breathVal) els.breathVal.textContent = `${Math.round(state.breath * 100)}%`;
-
-      if (inst.hasThirdSlideTrigger && state.autoTrigger) {
-        state.thirdSlideCm = Math.max(
-          0,
-          Math.min(inst.thirdSlideMaxCm ?? 3.5, step.recommendedSlidePullCm ?? 0)
-        );
-        if (els.thirdSlideSlider) els.thirdSlideSlider.value = String(state.thirdSlideCm);
-      }
-
-      state.blowing = true;
-      const nextNote = steps.slice(idx + 1).find((s) => !s.isRest);
-      const nextTxt = nextNote ? ` -> ${nextNote.writtenLabelPt} [${nextNote.fingeringLabelPt}]` : "";
-      if (els.playerTicker) {
-        els.playerTicker.textContent = `${String(idx + 1).padStart(2, "0")}/${steps.length} · ${step.writtenLabelPt} [${step.fingeringLabelPt}]${nextTxt}`;
-      }
-      syncState();
-      synth.noteOn();
-
-      const gateMs = Math.max(45, Math.round(step.durationMs * step.gateRatio));
-      if (gateMs < step.durationMs - 15) {
-        const offTimer = setTimeout(() => {
-          if (!state.songRunning) return;
-          state.blowing = false;
-          synth.noteOff();
-          syncState();
-        }, gateMs);
-        state.drillTimers.push(offTimer);
-      }
-    }, offsetMs);
-    state.drillTimers.push(startTimer);
-    offsetMs += step.durationMs;
+function registerImportedScore(scoreObj, autoPlay = false) {
+  importedScores.set(scoreObj.id, scoreObj);
+  if (els.importedOptGroup) {
+    els.importedOptGroup.hidden = false;
+    const opt = document.createElement("option");
+    opt.value = scoreObj.id;
+    opt.textContent = `${scoreObj.shortTitle} (${scoreObj.tracks[scoreObj.defaultTrackIndex].noteCount}n)`;
+    els.importedOptGroup.appendChild(opt);
+  }
+  // Garantir aba Musicas visivel
+  document.querySelectorAll("[data-player-tab]").forEach((b) => {
+    const active = b.dataset.playerTab === "songs";
+    b.classList.toggle("is-active", active);
+    b.setAttribute("aria-selected", String(active));
   });
+  if (els.songsPane) els.songsPane.hidden = false;
+  if (els.drillsPane) els.drillsPane.hidden = true;
+  if (els.songSelect) els.songSelect.value = scoreObj.id;
+  refreshImportTrackUI(scoreObj);
+  updateSongMeta();
+  showNotice("");
+  if (autoPlay) playSong(scoreObj.id);
+}
 
-  const endTimer = setTimeout(() => {
-    if (els.playerProgressBar) els.playerProgressBar.style.width = "100%";
-    if (els.playerTicker) {
-      els.playerTicker.textContent = `Concluído · ${song.shortTitle || song.title}`;
-    }
-    stopPlayback();
-  }, totalDurationMs + 140);
-  state.drillTimers.push(endTimer);
+async function handleScoreImportFile(file) {
+  if (!file) return;
+  try {
+    const parsed = await parseScoreFile(file, file.name);
+    registerImportedScore(parsed, true);
+  } catch (err) {
+    showNotice(err.message || "Falha ao importar partitura.");
+  }
 }
 
 function playDrill(explicitKey) {
@@ -877,14 +1088,37 @@ document.querySelectorAll("[data-player-tab]").forEach((btn) => {
 
 if (els.songSelect) {
   els.songSelect.addEventListener("change", () => {
+    stopPlayback();
     updateSongMeta();
-    if (state.songRunning) playSong(els.songSelect.value);
+  });
+}
+if (els.importTrackSelect) {
+  els.importTrackSelect.addEventListener("change", () => {
+    stopPlayback();
+    updateSongMeta();
+  });
+}
+if (els.importScoreBtn && els.scoreFileInput) {
+  els.importScoreBtn.addEventListener("click", () => els.scoreFileInput.click());
+  els.scoreFileInput.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (file) await handleScoreImportFile(file);
+    ev.target.value = "";
+  });
+}
+if (els.songSeekSlider) {
+  els.songSeekSlider.addEventListener("input", () => {
+    seekSong(Number(els.songSeekSlider.value) / 1000);
   });
 }
 if (els.songSpeedSlider) {
   els.songSpeedSlider.addEventListener("input", () => {
     state.songSpeed = Number(els.songSpeedSlider.value);
-    updateSongMeta();
+    const song = getSongObjById(els.songSelect?.value);
+    if (song && els.songBpmVal) {
+      els.songBpmVal.textContent = `${Math.round(song.bpm * state.songSpeed)} BPM`;
+    }
+    updateTimelineUI();
   });
 }
 if (els.autoTriggerChk) {
@@ -894,6 +1128,29 @@ if (els.autoTriggerChk) {
 }
 if (els.playSongBtn) els.playSongBtn.addEventListener("click", () => playSong());
 if (els.stopSongBtn) els.stopSongBtn.addEventListener("click", stopPlayback);
+
+// Drag-and-drop de partituras (.mid, .musicxml, .abc) em qualquer lugar da janela
+let dragDepth = 0;
+window.addEventListener("dragenter", (ev) => {
+  ev.preventDefault();
+  dragDepth++;
+  if (els.dropOverlay) els.dropOverlay.hidden = false;
+});
+window.addEventListener("dragover", (ev) => {
+  ev.preventDefault();
+});
+window.addEventListener("dragleave", (ev) => {
+  ev.preventDefault();
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0 && els.dropOverlay) els.dropOverlay.hidden = true;
+});
+window.addEventListener("drop", async (ev) => {
+  ev.preventDefault();
+  dragDepth = 0;
+  if (els.dropOverlay) els.dropOverlay.hidden = true;
+  const file = ev.dataTransfer?.files?.[0];
+  if (file) await handleScoreImportFile(file);
+});
 
 els.playDrillBtn.addEventListener("click", () => playDrill());
 els.stopDrillBtn.addEventListener("click", stopDrill);
@@ -984,6 +1241,7 @@ window.addEventListener("keyup", (ev) => {
 
 // Loop de renderização 60 FPS para instrumentos Canvas 2D
 function animate(nowMs) {
+  tickSongTimeline(nowMs);
   const timeSec = nowMs / 1000;
   const ac = getAcoustic();
 
@@ -1067,7 +1325,7 @@ requestAnimationFrame(animate);
 // Contrato de inspeção e controle automatizado
 window.__BRASS_LAB__ = {
   getState: () => ({ ...state, acoustic: getAcoustic() }),
-  getRepertoire: () => REPERTOIRE.map((s) => ({ id: s.id, title: s.title, composer: s.composer, bpm: s.bpm, group: s.group })),
+  getRepertoire: () => REPERTOIRE.map((s) => ({ id: s.id, title: s.title, composer: s.composer, bpm: s.bpm, group: s.group, isExcerpt: Boolean(s.isExcerpt) })),
   setInstrument: (key) => switchInstrument(key),
   setValves: (arr) => {
     state.activeValves = Array.isArray(arr) ? arr.slice().sort((a, b) => a - b) : [];
@@ -1080,7 +1338,13 @@ window.__BRASS_LAB__ = {
   setThirdSlide: (cm) => setThirdSlide(cm),
   setCameraPreset: (preset) => setCameraPreset(preset),
   playSong,
+  seekSong,
   stopPlayback,
+  importScoreText: async (text, filename = "importada.abc", autoPlay = false) => {
+    const parsed = await parseScoreFile(text, filename);
+    registerImportedScore(parsed, autoPlay);
+    return parsed.id;
+  },
   playDrill,
   stopDrill,
 };

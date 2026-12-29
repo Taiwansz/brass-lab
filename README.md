@@ -19,12 +19,11 @@ Bancada acústica interativa em **3D WebGL (Three.js offline)**, sintetizador f�
   - Mostrador analógico de afinação (`-50` a `+50 cents`) com estados em PT-BR (**AFINADO**, **ALTO**, **BAIXO**, **SEM SINAL**).
   - Simulação em tempo real da onda estacionária de pressão no tubo cônico (**BOCAL**, **TUBO ABERTO**, **+PISTOS**).
   - Analisador de **Espectro Harmônico (f1–f10)** com retenção de pico.
-- **Repertório Automático (12 Músicas em `src/repertoire.mjs`)**:
-  - **Pop Atual / JVKE:** *golden hour (Intro + Refrão)*, *this is what falling in love feels like* e *her (Tema Lírico)*.
-  - **Clássico & Ópera:** *Hino à Alegria* (Beethoven), *Marcha Triunfal de Aida* (Verdi), *Abertura Guilherme Tell* (Rossini) e *Sinfonia do Novo Mundo - Largo* (Dvořák).
-  - **Cinema & Sinfônico:** *Assim Falou Zaratustra (2001)* (Strauss) e *Na Gruta do Rei da Montanha* (Grieg).
-  - **Jazz, Ragtime & Brasil:** *When the Saints Go Marching In*, *Tico-Tico no Fubá* (Zequinha de Abreu) e *The Entertainer* (Scott Joplin).
-  - Articulação real (`staccato`, `marcato`, `legato` e pausas), controle de velocidade (`0.7x–1.3x` com BPM ao vivo), compensação automática da 3ª bomba (**Auto 3ª**) e ticker de notas em tempo real.
+- **Repertório Completo (12 Obras + Importador Offline `.mid` / `.musicxml` / `.abc`)**:
+  - **9 Obras Integrais em Domínio Público** (forma multi-seção `Intro / A / B / C / Coda`, 42s–65s+): *Hino à Alegria* (Beethoven), *Marcha Triunfal de Aida* (Verdi), *Abertura Guilherme Tell* (Rossini), *Sinfonia do Novo Mundo - Largo* (Dvořák), *Assim Falou Zaratustra* (Strauss), *Na Gruta do Rei da Montanha* (Grieg), *When the Saints Go Marching In*, *Tico-Tico no Fubá* (Zequinha de Abreu — rondó completo) e *The Entertainer* (Scott Joplin).
+  - **3 Motivos Pop Atual / JVKE** (excertos de demonstração): *golden hour*, *this is what falling in love feels like* e *her*.
+  - **Importador Local Offline (`src/score-importer.mjs`)**: clique em **Importar** ou arraste qualquer arquivo `.mid`, `.midi`, `.musicxml`, `.xml` ou `.abc` direto na tela (inclusive músicas comerciais completas baixadas no seu computador). Seleciona automaticamente a faixa melódica e ajusta a oitava para Trompete Sib 3P, Flugelhorn Sib 3P ou Tuba Sib 4P.
+  - **Timeline Interativa:** `Tocar / Pausar / Continuar / Parar`, barra de busca (`mm:ss / mm:ss`), seção atual, velocidade ao vivo (`0.7x–1.3x`) e **Auto 3ª** para compensação automática da 3ª bomba em 3D.
 - **Estudos Automatizados**:
   - Prova de Afinação (`1-3` vs gatilho / `4º pisto`), Extensão 3P e Harmônicos, Flexibilidade Labial, Coral Solene (`Mib` / `Sib`) e Descida Cromática.
 

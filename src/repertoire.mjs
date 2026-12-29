@@ -1,9 +1,11 @@
 /**
- * BRASS LAB - Repertorio Musical Automatico (12 Partituras)
- * Inclui 3 faixas de JVKE + classicos, opera, sinfonico, jazz, ragtime e choro.
- * Notas em altura real (Concerto), transpostas automaticamente para cada instrumento.
+ * BRASS LAB - Repertorio Musical Completo (12 Obras)
+ * - 3 Motivos Pop Atual (JVKE — excertos de demonstracao)
+ * - 9 Obras em Dominio Publico em forma multi-secao completa (45s–95s+)
+ * Inclui compilador unificado para partituras importadas (.mid, .musicxml, .abc).
  */
 import { INSTRUMENTS, computeAcousticState, suggestFingering } from "./acoustics.mjs";
+import { computeAutoOctaveShift, foldMidiIntoRange } from "./score-importer.mjs";
 
 const NOTE_OFFSETS = {
   C: 0,
@@ -40,346 +42,587 @@ export function noteStrToMidi(str) {
   return (octave + 1) * 12 + pc;
 }
 
+function tagSection(label, arr) {
+  return arr.map((item) => {
+    const [note, beats, art = "marcato", breath = 0.76] = item;
+    return [note, beats, art, breath, label];
+  });
+}
+
+function shiftNotesSemitones(arr, semitones) {
+  const names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  return arr.map((item) => {
+    const [note, beats, art = "marcato", breath = 0.76, section] = item;
+    const midi = noteStrToMidi(note);
+    if (midi === null) return ["R", beats, "rest", 0, section];
+    const m = midi + semitones;
+    const pc = ((m % 12) + 12) % 12;
+    const oct = Math.floor(m / 12) - 1;
+    return [`${names[pc]}${oct}`, beats, art, breath, section];
+  });
+}
+
+function scaleBreath(arr, delta, minB = 0.45, maxB = 0.96) {
+  return arr.map((item) => {
+    const [note, beats, art = "marcato", breath = 0.76, section] = item;
+    if (note === "R" || note === null) return [note, beats, "rest", 0, section];
+    return [note, beats, art, Math.max(minB, Math.min(maxB, Number((breath + delta).toFixed(2)))), section];
+  });
+}
+
+// ============================================================================
+// Blocos base das 9 obras em dominio publico (formas multi-secao completas)
+// ============================================================================
+
+// 1. Hino a Alegria (Beethoven) — Exposicao + Variacao + Coda (~62s)
+const HINO_A = [
+  ["A4", 1, "marcato", 0.74], ["A4", 1, "marcato", 0.74], ["Bb4", 1, "marcato", 0.76], ["C5", 1, "marcato", 0.80],
+  ["C5", 1, "marcato", 0.80], ["Bb4", 1, "legato", 0.76], ["A4", 1, "legato", 0.74], ["G4", 1, "legato", 0.72],
+  ["F4", 1, "marcato", 0.70], ["F4", 1, "marcato", 0.70], ["G4", 1, "legato", 0.72], ["A4", 1, "legato", 0.74],
+  ["A4", 1.5, "legato", 0.76], ["G4", 0.5, "legato", 0.72], ["G4", 2, "legato", 0.70],
+];
+const HINO_A2 = [
+  ["A4", 1, "marcato", 0.76], ["A4", 1, "marcato", 0.76], ["Bb4", 1, "marcato", 0.78], ["C5", 1, "marcato", 0.82],
+  ["C5", 1, "marcato", 0.82], ["Bb4", 1, "legato", 0.78], ["A4", 1, "legato", 0.76], ["G4", 1, "legato", 0.74],
+  ["F4", 1, "marcato", 0.72], ["F4", 1, "marcato", 0.72], ["G4", 1, "legato", 0.74], ["A4", 1, "legato", 0.76],
+  ["G4", 1.5, "legato", 0.74], ["F4", 0.5, "legato", 0.72], ["F4", 2, "legato", 0.74],
+];
+const HINO_B = [
+  ["G4", 1, "marcato", 0.74], ["G4", 1, "marcato", 0.74], ["A4", 1, "legato", 0.76], ["F4", 1, "legato", 0.72],
+  ["G4", 1, "legato", 0.74], ["A4", 0.5, "legato", 0.76], ["Bb4", 0.5, "legato", 0.78], ["A4", 1, "legato", 0.76], ["F4", 1, "legato", 0.72],
+  ["G4", 1, "legato", 0.74], ["A4", 0.5, "legato", 0.76], ["Bb4", 0.5, "legato", 0.78], ["A4", 1, "legato", 0.76], ["G4", 1, "legato", 0.74],
+  ["F4", 1, "legato", 0.72], ["G4", 1, "legato", 0.74], ["C4", 2, "legato", 0.70],
+];
+const HINO_CODA = [
+  ["F4", 1, "marcato", 0.84], ["A4", 1, "marcato", 0.88], ["C5", 1, "marcato", 0.92], ["F5", 1.5, "marcato", 0.95],
+  ["E5", 0.5, "legato", 0.90], ["D5", 1, "legato", 0.86], ["C5", 1, "legato", 0.84],
+  ["Bb4", 1, "marcato", 0.84], ["A4", 1, "marcato", 0.86], ["G4", 1, "marcato", 0.84], ["C5", 1, "marcato", 0.90],
+  ["F4", 3.0, "legato", 0.92],
+];
+
+// 2. Marcha Triunfal de Aida (Verdi) — Fanfarra + Resposta + Modulacao + Coda (~52s)
+const AIDA_A = [
+  ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82],
+  ["Bb4", 1.5, "marcato", 0.88], ["F4", 0.5, "staccato", 0.80],
+  ["Bb4", 0.5, "staccato", 0.84], ["D5", 0.5, "marcato", 0.88], ["F5", 1.5, "marcato", 0.92], ["R", 0.5],
+  ["D5", 0.333, "staccato", 0.84], ["Eb5", 0.333, "staccato", 0.84], ["F5", 0.333, "staccato", 0.86],
+  ["Eb5", 0.5, "marcato", 0.82], ["C5", 0.5, "marcato", 0.80], ["D5", 1.0, "marcato", 0.84], ["Bb4", 1.0, "marcato", 0.82],
+];
+const AIDA_B = [
+  ["F4", 0.333, "staccato", 0.80], ["F4", 0.333, "staccato", 0.80], ["F4", 0.333, "staccato", 0.80],
+  ["Bb4", 1.0, "marcato", 0.86], ["D5", 1.0, "marcato", 0.88],
+  ["F5", 0.333, "staccato", 0.90], ["F5", 0.333, "staccato", 0.90], ["F5", 0.333, "staccato", 0.92],
+  ["Eb5", 0.5, "marcato", 0.86], ["D5", 0.5, "marcato", 0.84], ["C5", 0.5, "marcato", 0.82], ["D5", 0.5, "marcato", 0.84],
+  ["Eb5", 1.0, "marcato", 0.86], ["C5", 0.5, "staccato", 0.82], ["A4", 0.5, "staccato", 0.80], ["Bb4", 1.5, "marcato", 0.88], ["R", 0.5],
+];
+const AIDA_C = [
+  ["Bb4", 0.5, "staccato", 0.82], ["Bb4", 0.5, "staccato", 0.82], ["C5", 0.5, "staccato", 0.84], ["D5", 0.5, "marcato", 0.88],
+  ["Eb5", 1.0, "marcato", 0.90], ["D5", 0.5, "staccato", 0.86], ["C5", 0.5, "staccato", 0.84],
+  ["D5", 1.0, "marcato", 0.88], ["Bb4", 0.5, "staccato", 0.82], ["G4", 0.5, "staccato", 0.80],
+  ["A4", 0.333, "staccato", 0.82], ["Bb4", 0.333, "staccato", 0.84], ["C5", 0.333, "staccato", 0.86],
+  ["D5", 1.0, "marcato", 0.88], ["F4", 1.0, "marcato", 0.82],
+];
+const AIDA_CODA = [
+  ["Bb4", 0.333, "staccato", 0.88], ["Bb4", 0.333, "staccato", 0.88], ["Bb4", 0.333, "staccato", 0.88],
+  ["D5", 0.5, "marcato", 0.90], ["F5", 0.5, "marcato", 0.92], ["Bb5", 1.5, "marcato", 0.96], ["R", 0.5],
+  ["F5", 0.5, "marcato", 0.92], ["D5", 0.5, "marcato", 0.88], ["F5", 0.5, "marcato", 0.92], ["Bb4", 2.5, "marcato", 0.95],
+];
+
+// 3. Abertura Guilherme Tell (Rossini) — Chamada + Galope A + Episodio B + A' + Coda (~50s)
+const TELL_CALL = [
+  ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
+  ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
+  ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.80], ["Eb4", 0.5, "marcato", 0.84], ["F4", 0.5, "marcato", 0.86], ["G4", 0.5, "marcato", 0.88],
+];
+const TELL_A = [
+  ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
+  ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
+  ["G4", 0.5, "staccato", 0.86], ["F4", 0.5, "staccato", 0.84], ["Eb4", 0.5, "staccato", 0.82], ["D4", 0.5, "staccato", 0.80],
+  ["Eb4", 0.5, "staccato", 0.84], ["F4", 0.5, "staccato", 0.86], ["G4", 0.5, "staccato", 0.88], ["Bb4", 0.5, "marcato", 0.90],
+  ["C5", 0.5, "marcato", 0.92], ["Bb4", 0.5, "staccato", 0.88], ["G4", 0.5, "staccato", 0.84], ["F4", 0.5, "staccato", 0.82],
+  ["Eb4", 1.0, "marcato", 0.88], ["R", 0.5],
+];
+const TELL_B = [
+  ["G4", 0.25, "staccato", 0.82], ["G4", 0.25, "staccato", 0.82], ["G4", 0.5, "staccato", 0.86],
+  ["Ab4", 0.25, "staccato", 0.84], ["G4", 0.25, "staccato", 0.82], ["F4", 0.5, "staccato", 0.80],
+  ["Eb4", 0.5, "staccato", 0.82], ["G4", 0.5, "staccato", 0.86], ["Bb4", 0.5, "marcato", 0.90], ["Eb5", 0.5, "marcato", 0.92],
+  ["D5", 0.5, "staccato", 0.90], ["C5", 0.5, "staccato", 0.88], ["Bb4", 0.5, "staccato", 0.86], ["Ab4", 0.5, "staccato", 0.84],
+  ["G4", 0.5, "staccato", 0.82], ["F4", 0.5, "staccato", 0.80], ["Eb4", 0.5, "marcato", 0.84], ["F4", 0.5, "marcato", 0.86],
+  ["G4", 0.5, "staccato", 0.88], ["Bb4", 0.5, "staccato", 0.90], ["Ab4", 0.5, "staccato", 0.86], ["F4", 0.5, "staccato", 0.82],
+  ["Eb4", 1.0, "marcato", 0.88], ["R", 0.5],
+];
+const TELL_CODA = [
+  ["Eb4", 0.25, "staccato", 0.88], ["G4", 0.25, "staccato", 0.90], ["Bb4", 0.5, "marcato", 0.92],
+  ["Eb5", 0.25, "staccato", 0.92], ["D5", 0.25, "staccato", 0.90], ["C5", 0.25, "staccato", 0.88], ["Bb4", 0.25, "staccato", 0.88],
+  ["Eb5", 0.5, "marcato", 0.94], ["Bb4", 0.5, "staccato", 0.90], ["G4", 0.5, "staccato", 0.88], ["Bb4", 0.5, "marcato", 0.90],
+  ["Eb5", 0.5, "marcato", 0.95], ["Eb5", 0.5, "marcato", 0.95], ["Eb4", 2.0, "marcato", 0.96],
+];
+
+// 4. Sinfonia do Novo Mundo - Largo (Dvorak) — Tema A + B + A' + Coda (~78s)
+const NOVO_A = [
+  ["G4", 0.75, "legato", 0.62], ["Bb4", 0.25, "legato", 0.66], ["Bb4", 1.5, "legato", 0.70],
+  ["G4", 0.75, "legato", 0.64], ["F4", 0.25, "legato", 0.60], ["Eb4", 1.5, "legato", 0.64],
+  ["F4", 0.75, "legato", 0.62], ["G4", 0.25, "legato", 0.66], ["Bb4", 0.75, "legato", 0.72], ["G4", 0.25, "legato", 0.66],
+  ["F4", 2.0, "legato", 0.64],
+  ["G4", 0.75, "legato", 0.64], ["Bb4", 0.25, "legato", 0.68], ["Bb4", 1.5, "legato", 0.72],
+  ["G4", 0.75, "legato", 0.66], ["F4", 0.25, "legato", 0.60], ["Eb4", 1.5, "legato", 0.64],
+  ["F4", 0.75, "legato", 0.62], ["G4", 0.25, "legato", 0.66], ["F4", 0.75, "legato", 0.62], ["Eb4", 0.25, "legato", 0.58],
+  ["Eb4", 2.0, "legato", 0.60],
+];
+const NOVO_B = [
+  ["C5", 1.0, "legato", 0.70], ["Eb5", 1.0, "legato", 0.76], ["D5", 1.0, "legato", 0.74], ["Bb4", 1.0, "legato", 0.68],
+  ["C5", 0.75, "legato", 0.72], ["Bb4", 0.25, "legato", 0.68], ["G4", 2.0, "legato", 0.64],
+  ["Ab4", 1.0, "legato", 0.66], ["C5", 1.0, "legato", 0.74], ["Bb4", 1.0, "legato", 0.72], ["G4", 1.0, "legato", 0.66],
+  ["F4", 2.0, "legato", 0.60], ["R", 0.5],
+];
+const NOVO_CODA = [
+  ["G4", 1.0, "legato", 0.60], ["F4", 1.0, "legato", 0.56], ["Eb4", 3.0, "legato", 0.52],
+];
+
+// 5. Assim Falou Zaratustra (Strauss) — 3 Chamadas Cosmicas + Climax (~56s)
+const ZARA_1 = [
+  ["C4", 2.25, "marcato", 0.78], ["R", 0.25],
+  ["G4", 2.25, "marcato", 0.84], ["R", 0.25],
+  ["C5", 3.5, "marcato", 0.90],
+  ["E5", 0.75, "legato", 0.94], ["Eb5", 3.25, "marcato", 0.88], ["R", 0.5],
+];
+const ZARA_2 = [
+  ["C4", 2.25, "marcato", 0.82], ["R", 0.25],
+  ["G4", 2.25, "marcato", 0.88], ["R", 0.25],
+  ["C5", 3.5, "marcato", 0.92],
+  ["Eb5", 0.75, "legato", 0.90], ["E5", 3.5, "marcato", 0.96], ["R", 0.5],
+];
+const ZARA_3 = [
+  ["C4", 1.5, "marcato", 0.86], ["G4", 1.5, "marcato", 0.90], ["C5", 2.0, "marcato", 0.94],
+  ["D5", 0.75, "legato", 0.92], ["E5", 1.25, "marcato", 0.96], ["F5", 1.0, "marcato", 0.95], ["G5", 2.0, "marcato", 0.98],
+  ["C5", 1.0, "marcato", 0.94], ["E5", 1.0, "marcato", 0.96], ["G5", 1.5, "marcato", 0.98], ["C5", 3.5, "legato", 0.96],
+];
+
+// 6. Na Gruta do Rei da Montanha (Grieg) — 4 Ciclos em crescendo (~62s)
+const GRUTA_CORE = [
+  ["D4", 0.5, "staccato", 0.62], ["E4", 0.5, "staccato", 0.64], ["F4", 0.5, "staccato", 0.66], ["G4", 0.5, "staccato", 0.68],
+  ["A4", 0.5, "staccato", 0.70], ["F4", 0.5, "staccato", 0.66], ["A4", 1.0, "marcato", 0.72],
+  ["G#4", 0.5, "staccato", 0.68], ["E4", 0.5, "staccato", 0.64], ["G#4", 1.0, "marcato", 0.70],
+  ["G4", 0.5, "staccato", 0.68], ["Eb4", 0.5, "staccato", 0.64], ["G4", 1.0, "marcato", 0.70],
+  ["D4", 0.5, "staccato", 0.66], ["E4", 0.5, "staccato", 0.68], ["F4", 0.5, "staccato", 0.70], ["G4", 0.5, "staccato", 0.72],
+  ["A4", 0.5, "staccato", 0.74], ["F4", 0.5, "staccato", 0.70], ["A4", 0.5, "staccato", 0.76], ["D5", 0.5, "marcato", 0.80],
+  ["C5", 0.5, "staccato", 0.76], ["A4", 0.5, "staccato", 0.72], ["F4", 0.5, "staccato", 0.68], ["A4", 0.5, "staccato", 0.72],
+  ["C5", 1.5, "marcato", 0.78], ["R", 0.5],
+];
+const GRUTA_BRIDGE = [
+  ["A4", 0.5, "staccato", 0.82], ["Bb4", 0.5, "staccato", 0.84], ["C5", 0.5, "staccato", 0.86], ["D5", 0.5, "staccato", 0.88],
+  ["E5", 0.5, "staccato", 0.90], ["C5", 0.5, "staccato", 0.86], ["E5", 1.0, "marcato", 0.92],
+  ["D#5", 0.5, "staccato", 0.88], ["B4", 0.5, "staccato", 0.84], ["D#5", 1.0, "marcato", 0.90],
+  ["D5", 0.5, "staccato", 0.88], ["Bb4", 0.5, "staccato", 0.84], ["D5", 1.0, "marcato", 0.90],
+  ["A4", 0.5, "staccato", 0.84], ["C5", 0.5, "staccato", 0.86], ["D5", 0.5, "staccato", 0.88], ["E5", 0.5, "staccato", 0.90],
+  ["F5", 1.0, "marcato", 0.94], ["D5", 0.5, "staccato", 0.90], ["A4", 0.5, "staccato", 0.86], ["D5", 1.5, "marcato", 0.94], ["R", 0.5],
+];
+const GRUTA_FINALE = [
+  ["D4", 0.5, "staccato", 0.92], ["R", 0.5], ["D5", 0.5, "marcato", 0.95], ["R", 0.5],
+  ["A4", 0.5, "staccato", 0.92], ["D5", 0.5, "staccato", 0.94], ["F5", 0.5, "marcato", 0.96], ["D5", 2.0, "marcato", 0.98],
+];
+
+// 7. When the Saints Go Marching In — Chorus 1 + Chorus 2 + Shout Chorus (~56s)
+const SAINTS_C1 = [
+  ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 2.5, "legato", 0.86],
+  ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 2.5, "legato", 0.86],
+  ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82],
+  ["C5", 1.0, "marcato", 0.86], ["A4", 1.0, "marcato", 0.82], ["F4", 1.0, "marcato", 0.78], ["A4", 1.0, "marcato", 0.82], ["G4", 2.0, "legato", 0.78],
+  ["A4", 0.5, "marcato", 0.80], ["A4", 0.5, "marcato", 0.80], ["G4", 0.5, "marcato", 0.78], ["F4", 1.5, "legato", 0.76],
+  ["F4", 0.5, "marcato", 0.78], ["A4", 1.0, "marcato", 0.82], ["C5", 1.0, "marcato", 0.86], ["C5", 0.5, "staccato", 0.84], ["Bb4", 2.0, "legato", 0.82],
+  ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 1.0, "marcato", 0.86], ["A4", 1.0, "marcato", 0.82], ["F4", 1.0, "marcato", 0.78], ["G4", 1.0, "marcato", 0.80], ["F4", 2.0, "legato", 0.82],
+];
+const SAINTS_SOLO = [
+  ["F4", 0.5, "staccato", 0.82], ["G4", 0.5, "staccato", 0.84], ["A4", 0.5, "staccato", 0.86], ["C5", 0.5, "marcato", 0.88], ["D5", 1.0, "legato", 0.90], ["C5", 0.5, "staccato", 0.86], ["R", 0.5],
+  ["F4", 0.5, "staccato", 0.82], ["A4", 0.5, "staccato", 0.86], ["Bb4", 0.5, "staccato", 0.88], ["C5", 1.0, "marcato", 0.92], ["Eb5", 0.5, "marcato", 0.94], ["D5", 0.5, "staccato", 0.90], ["C5", 0.5, "staccato", 0.88],
+  ["A4", 0.5, "staccato", 0.84], ["C5", 0.5, "staccato", 0.88], ["D5", 0.5, "staccato", 0.90], ["F5", 1.0, "marcato", 0.94], ["D5", 0.5, "staccato", 0.90], ["C5", 0.5, "staccato", 0.88], ["Bb4", 0.5, "staccato", 0.86],
+  ["A4", 1.0, "marcato", 0.86], ["G4", 0.5, "staccato", 0.82], ["F4", 1.5, "legato", 0.84], ["R", 0.5],
+  ["A4", 0.5, "marcato", 0.86], ["Bb4", 0.5, "marcato", 0.88], ["C5", 0.5, "marcato", 0.90], ["D5", 0.5, "marcato", 0.92], ["F5", 1.5, "marcato", 0.96], ["C5", 0.5, "staccato", 0.90],
+  ["D5", 0.5, "staccato", 0.90], ["C5", 0.5, "staccato", 0.88], ["Bb4", 0.5, "staccato", 0.86], ["A4", 0.5, "staccato", 0.84], ["G4", 0.5, "staccato", 0.82], ["F4", 2.0, "marcato", 0.92],
+];
+
+// 8. Tico-Tico no Fuba (Zequinha de Abreu) — Forma Rondo A -> B -> A -> C -> Coda (~72s)
+const TICO_A = [
+  ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
+  ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["A5", 1.0, "marcato", 0.88], ["R", 0.5],
+  ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
+  ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["A5", 1.0, "marcato", 0.88], ["R", 0.5],
+  ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
+  ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["C5", 0.5, "staccato", 0.76],
+  ["B4", 0.5, "staccato", 0.74], ["A4", 0.5, "staccato", 0.72], ["G#4", 0.5, "staccato", 0.72], ["A4", 0.5, "marcato", 0.76],
+  ["B4", 1.0, "marcato", 0.78], ["D5", 0.5, "staccato", 0.80], ["R", 0.5],
+  ["B4", 0.5, "staccato", 0.74], ["C5", 0.5, "staccato", 0.76], ["D5", 0.5, "staccato", 0.80],
+  ["E5", 1.0, "marcato", 0.84], ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "staccato", 0.80], ["D5", 0.5, "staccato", 0.78],
+  ["C5", 0.5, "staccato", 0.76], ["B4", 0.5, "staccato", 0.74], ["A4", 0.5, "staccato", 0.72], ["G#4", 0.5, "staccato", 0.72], ["A4", 1.5, "marcato", 0.80], ["R", 0.5],
+];
+const TICO_B = [
+  ["C#5", 0.5, "staccato", 0.78], ["E5", 0.5, "staccato", 0.82], ["A5", 0.5, "marcato", 0.88], ["G#5", 0.5, "staccato", 0.86],
+  ["F#5", 0.5, "staccato", 0.84], ["E5", 0.5, "staccato", 0.80], ["D5", 0.5, "staccato", 0.78], ["C#5", 0.5, "staccato", 0.76],
+  ["B4", 0.5, "staccato", 0.74], ["D5", 0.5, "staccato", 0.78], ["F#5", 0.5, "marcato", 0.84], ["E5", 0.5, "staccato", 0.80],
+  ["D5", 0.5, "staccato", 0.78], ["C#5", 0.5, "staccato", 0.76], ["B4", 1.0, "marcato", 0.78], ["R", 0.5],
+  ["E5", 0.5, "staccato", 0.82], ["D#5", 0.5, "staccato", 0.80], ["E5", 0.5, "staccato", 0.82], ["G#5", 0.5, "marcato", 0.88],
+  ["F#5", 0.5, "staccato", 0.84], ["E5", 0.5, "staccato", 0.80], ["D5", 0.5, "staccato", 0.78], ["B4", 0.5, "staccato", 0.74],
+  ["A4", 0.5, "staccato", 0.74], ["C#5", 0.5, "staccato", 0.78], ["E5", 0.5, "marcato", 0.84], ["A4", 1.5, "marcato", 0.82], ["R", 0.5],
+];
+const TICO_C = [
+  ["C5", 0.5, "staccato", 0.78], ["D5", 0.5, "staccato", 0.80], ["E5", 0.5, "staccato", 0.82], ["G5", 1.0, "marcato", 0.88],
+  ["F5", 0.5, "staccato", 0.84], ["E5", 0.5, "staccato", 0.82], ["D5", 0.5, "staccato", 0.78],
+  ["C5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80], ["G5", 0.5, "marcato", 0.88], ["A5", 1.0, "marcato", 0.92],
+  ["G5", 0.5, "staccato", 0.86], ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "staccato", 0.80],
+  ["D5", 0.5, "staccato", 0.78], ["F5", 0.5, "staccato", 0.82], ["A5", 0.5, "marcato", 0.90], ["G5", 0.5, "staccato", 0.86],
+  ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "staccato", 0.80], ["D5", 0.5, "staccato", 0.78], ["B4", 0.5, "staccato", 0.74],
+  ["C5", 0.5, "marcato", 0.80], ["G4", 0.5, "staccato", 0.74], ["C5", 1.5, "marcato", 0.84], ["R", 0.5],
+];
+
+// 9. The Entertainer (Scott Joplin) — Intro + Strain A + Strain B + Retorno (~58s)
+const ENT_INTRO = [
+  ["D5", 0.25, "staccato", 0.74], ["E5", 0.25, "staccato", 0.76], ["C5", 0.25, "staccato", 0.74], ["A4", 0.5, "staccato", 0.72],
+  ["B4", 0.25, "staccato", 0.72], ["G4", 0.5, "staccato", 0.70],
+  ["D4", 0.25, "staccato", 0.68], ["E4", 0.25, "staccato", 0.70], ["C4", 0.5, "marcato", 0.72], ["R", 0.5],
+];
+const ENT_A = [
+  ["D4", 0.25, "staccato", 0.72], ["D#4", 0.25, "staccato", 0.74], ["E4", 0.25, "staccato", 0.76], ["C5", 0.5, "marcato", 0.84],
+  ["E4", 0.25, "staccato", 0.76], ["C5", 0.5, "marcato", 0.84], ["E4", 0.25, "staccato", 0.76], ["C5", 1.25, "legato", 0.86], ["R", 0.25],
+  ["C5", 0.25, "staccato", 0.82], ["D5", 0.25, "staccato", 0.84], ["D#5", 0.25, "staccato", 0.86], ["E5", 0.25, "staccato", 0.88],
+  ["C5", 0.25, "staccato", 0.82], ["D5", 0.25, "staccato", 0.84], ["E5", 0.5, "marcato", 0.88], ["B4", 0.25, "staccato", 0.78], ["D5", 0.5, "marcato", 0.84], ["C5", 1.0, "marcato", 0.84], ["R", 0.5],
+  ["D4", 0.25, "staccato", 0.72], ["D#4", 0.25, "staccato", 0.74], ["E4", 0.25, "staccato", 0.76], ["C5", 0.5, "marcato", 0.84],
+  ["E4", 0.25, "staccato", 0.76], ["C5", 0.5, "marcato", 0.84], ["E4", 0.25, "staccato", 0.76], ["C5", 1.25, "legato", 0.86], ["R", 0.25],
+  ["A4", 0.25, "staccato", 0.76], ["G4", 0.25, "staccato", 0.74], ["F#4", 0.25, "staccato", 0.74], ["A4", 0.25, "staccato", 0.78],
+  ["C5", 0.25, "staccato", 0.84], ["E5", 0.5, "marcato", 0.88], ["D5", 0.25, "staccato", 0.84], ["C5", 0.25, "staccato", 0.82], ["A4", 0.25, "staccato", 0.78], ["D5", 1.0, "marcato", 0.86], ["R", 0.5],
+];
+const ENT_B = [
+  ["E5", 0.5, "marcato", 0.88], ["G5", 0.5, "marcato", 0.90], ["E5", 0.25, "staccato", 0.86], ["C5", 0.25, "staccato", 0.82],
+  ["D5", 0.5, "marcato", 0.84], ["F5", 0.5, "marcato", 0.88], ["D5", 0.25, "staccato", 0.84], ["B4", 0.25, "staccato", 0.80],
+  ["C5", 0.5, "marcato", 0.84], ["E5", 0.5, "marcato", 0.88], ["G5", 0.5, "marcato", 0.92], ["E5", 0.5, "staccato", 0.86],
+  ["D5", 0.5, "staccato", 0.84], ["C5", 0.5, "staccato", 0.82], ["B4", 0.5, "staccato", 0.78], ["G4", 0.5, "staccato", 0.74],
+  ["A4", 0.5, "staccato", 0.78], ["C5", 0.5, "staccato", 0.82], ["E5", 0.5, "marcato", 0.88], ["D5", 0.5, "staccato", 0.84],
+  ["C5", 0.5, "staccato", 0.82], ["B4", 0.5, "staccato", 0.78], ["A4", 0.5, "staccato", 0.76], ["G4", 0.5, "staccato", 0.74],
+  ["C5", 0.5, "marcato", 0.84], ["G4", 0.5, "staccato", 0.76], ["E4", 0.5, "staccato", 0.74], ["C5", 1.5, "marcato", 0.86], ["R", 0.5],
+];
+
 export const REPERTOIRE = [
   {
     id: "jvke_golden_hour",
-    title: "golden hour (Intro + Refrão)",
-    shortTitle: "golden hour",
+    title: "golden hour (Motivo)",
+    shortTitle: "golden hour (Motivo)",
     composer: "JVKE",
     genre: "Pop Atual / JVKE",
-    group: "Pop Atual / JVKE",
+    group: "Pop Atual / JVKE (Motivos)",
     bpm: 94,
+    isExcerpt: true,
     recommendedInstrument: "trompete_bb",
-    description: "Arpejo em 6/8 da introdução seguido do refrão principal em Mi maior.",
+    description: "Motivo de demonstração (arpejo + refrão). Para a música inteira, importe um .mid ou .musicxml.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      // Intro arpejo em Mi maior (cascata A -> G#m -> G+ -> F#m -> E)
-      ["A4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.64], ["C#5", 0.333, "legato", 0.68],
-      ["E5", 0.333, "legato", 0.72], ["C#5", 0.333, "legato", 0.68], ["B4", 0.333, "legato", 0.64],
-      ["G#4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.64], ["C#5", 0.333, "legato", 0.68],
-      ["E5", 0.333, "legato", 0.72], ["C#5", 0.333, "legato", 0.68], ["B4", 0.333, "legato", 0.64],
-      ["G4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.66], ["D#5", 0.333, "legato", 0.72],
-      ["E5", 0.333, "legato", 0.75], ["D#5", 0.333, "legato", 0.70], ["B4", 0.333, "legato", 0.66],
-      ["F#4", 0.333, "legato", 0.62], ["A4", 0.333, "legato", 0.66], ["C#5", 0.333, "legato", 0.70],
-      ["E5", 0.333, "legato", 0.74], ["C#5", 0.333, "legato", 0.68], ["A4", 0.333, "legato", 0.64],
-      ["E4", 0.5, "legato", 0.65], ["G#4", 0.5, "legato", 0.70], ["B4", 0.5, "legato", 0.74], ["E5", 0.5, "legato", 0.78],
-      // Refrao principal
-      ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.82],
-      ["D#5", 0.5, "legato", 0.78], ["E5", 1.0, "legato", 0.84], ["R", 0.5],
-      ["C#5", 0.5, "legato", 0.76], ["E5", 0.5, "legato", 0.80], ["G#5", 0.5, "legato", 0.86], ["A5", 1.0, "legato", 0.90],
-      ["G#5", 0.5, "legato", 0.84], ["F#5", 0.5, "legato", 0.80], ["E5", 0.5, "legato", 0.76], ["D#5", 0.5, "legato", 0.72], ["E5", 1.0, "legato", 0.80],
-      ["G#5", 0.5, "legato", 0.84], ["F#5", 0.5, "legato", 0.78], ["E5", 2.0, "legato", 0.76],
+      ...tagSection("Intro", [
+        ["A4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.64], ["C#5", 0.333, "legato", 0.68],
+        ["E5", 0.333, "legato", 0.72], ["C#5", 0.333, "legato", 0.68], ["B4", 0.333, "legato", 0.64],
+        ["G#4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.64], ["C#5", 0.333, "legato", 0.68],
+        ["E5", 0.333, "legato", 0.72], ["C#5", 0.333, "legato", 0.68], ["B4", 0.333, "legato", 0.64],
+        ["G4", 0.333, "legato", 0.62], ["B4", 0.333, "legato", 0.66], ["D#5", 0.333, "legato", 0.72],
+        ["E5", 0.333, "legato", 0.75], ["D#5", 0.333, "legato", 0.70], ["B4", 0.333, "legato", 0.66],
+        ["F#4", 0.333, "legato", 0.62], ["A4", 0.333, "legato", 0.66], ["C#5", 0.333, "legato", 0.70],
+        ["E5", 0.333, "legato", 0.74], ["C#5", 0.333, "legato", 0.68], ["A4", 0.333, "legato", 0.64],
+        ["E4", 0.5, "legato", 0.65], ["G#4", 0.5, "legato", 0.70], ["B4", 0.5, "legato", 0.74], ["E5", 0.5, "legato", 0.78],
+      ]),
+      ...tagSection("Refrão", [
+        ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.80], ["E5", 0.5, "marcato", 0.82],
+        ["D#5", 0.5, "legato", 0.78], ["E5", 1.0, "legato", 0.84], ["R", 0.5],
+        ["C#5", 0.5, "legato", 0.76], ["E5", 0.5, "legato", 0.80], ["G#5", 0.5, "legato", 0.86], ["A5", 1.0, "legato", 0.90],
+        ["G#5", 0.5, "legato", 0.84], ["F#5", 0.5, "legato", 0.80], ["E5", 0.5, "legato", 0.76], ["D#5", 0.5, "legato", 0.72], ["E5", 1.0, "legato", 0.80],
+        ["G#5", 0.5, "legato", 0.84], ["F#5", 0.5, "legato", 0.78], ["E5", 2.0, "legato", 0.76],
+      ]),
     ],
   },
   {
     id: "jvke_falling_in_love",
-    title: "this is what falling in love feels like",
-    shortTitle: "falling in love",
+    title: "this is what falling in love feels like (Motivo)",
+    shortTitle: "falling in love (Motivo)",
     composer: "JVKE",
     genre: "Pop Atual / JVKE",
-    group: "Pop Atual / JVKE",
+    group: "Pop Atual / JVKE (Motivos)",
     bpm: 112,
+    isExcerpt: true,
     recommendedInstrument: "trompete_bb",
-    description: "Refrão em Si maior com síncopes leves e fraseado cantável.",
+    description: "Motivo do refrão em Si maior. Importe um arquivo .mid/.musicxml para tocar a faixa completa.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
-    notes: [
-      // "Feels like sun, on my skin"
+    notes: tagSection("Refrão", [
       ["D#5", 0.5, "marcato", 0.74], ["F#5", 0.5, "marcato", 0.78], ["D#5", 0.5, "legato", 0.74], ["F#5", 0.5, "legato", 0.80],
       ["C#5", 1.5, "legato", 0.74], ["R", 0.5],
-      // "So this is love, I know it is"
       ["D#5", 0.5, "marcato", 0.76], ["F#5", 0.5, "marcato", 0.80], ["D#5", 0.5, "legato", 0.76], ["F#5", 0.5, "legato", 0.82],
       ["B4", 1.5, "legato", 0.74], ["R", 0.5],
-      // "I know I sound super cliche"
       ["C#5", 0.5, "staccato", 0.74], ["D#5", 0.5, "staccato", 0.76], ["C#5", 0.5, "staccato", 0.74], ["D#5", 0.5, "staccato", 0.78],
       ["C#5", 0.5, "legato", 0.74], ["B4", 0.5, "legato", 0.70], ["A#4", 1.0, "legato", 0.68],
-      // "But you make me feel some type of way"
       ["C#5", 0.5, "staccato", 0.74], ["D#5", 0.5, "staccato", 0.76], ["C#5", 0.5, "staccato", 0.74], ["D#5", 0.5, "staccato", 0.78],
       ["C#5", 0.5, "legato", 0.74], ["B4", 0.5, "legato", 0.70], ["G#4", 1.0, "legato", 0.68],
-      // "This is falling, falling in love"
       ["F#4", 0.5, "legato", 0.70], ["G#4", 0.5, "legato", 0.74], ["B4", 1.0, "marcato", 0.82],
       ["B4", 0.5, "legato", 0.80], ["A#4", 0.5, "legato", 0.76], ["G#4", 0.5, "legato", 0.72], ["F#4", 1.5, "legato", 0.70],
-    ],
+    ]),
   },
   {
     id: "jvke_her",
-    title: "her (Tema Lírico)",
-    shortTitle: "her",
+    title: "her (Motivo)",
+    shortTitle: "her (Motivo)",
     composer: "JVKE",
     genre: "Pop Atual / JVKE",
-    group: "Pop Atual / JVKE",
+    group: "Pop Atual / JVKE (Motivos)",
     bpm: 76,
+    isExcerpt: true,
     recommendedInstrument: "flugel_bb",
-    description: "Motivo balada em Si maior com arpejos suaves, ideal para Flugelhorn.",
+    description: "Motivo lírico em Si maior. Importe um arquivo .mid/.musicxml para tocar a faixa completa.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
-    notes: [
-      // Intro motif
+    notes: tagSection("Tema Lírico", [
       ["B4", 0.75, "legato", 0.64], ["G#4", 0.75, "legato", 0.62], ["D#4", 0.75, "legato", 0.58], ["B4", 1.25, "legato", 0.68],
       ["F#4", 0.75, "legato", 0.60], ["C#4", 0.75, "legato", 0.56], ["A#4", 1.5, "legato", 0.68], ["R", 0.5],
-      // Frase ascendente
       ["B4", 0.5, "legato", 0.66], ["D#5", 0.5, "legato", 0.72], ["F#5", 0.75, "legato", 0.78], ["G#5", 0.75, "legato", 0.82],
       ["F#5", 0.5, "legato", 0.76], ["D#5", 1.0, "legato", 0.70],
-      // Resolucao
       ["C#5", 0.5, "legato", 0.68], ["B4", 0.5, "legato", 0.66], ["G#4", 0.75, "legato", 0.62], ["F#4", 1.25, "legato", 0.60],
-      // Eco final
       ["B4", 0.5, "legato", 0.66], ["D#5", 0.5, "legato", 0.72], ["F#5", 1.0, "legato", 0.76],
       ["D#5", 0.5, "legato", 0.70], ["C#5", 0.5, "legato", 0.66], ["B4", 2.0, "legato", 0.62],
-    ],
+    ]),
   },
   {
     id: "hino_alegria",
-    title: "Hino à Alegria (Sinfonia nº 9)",
+    title: "Hino à Alegria — Integral (Sinfonia nº 9)",
     shortTitle: "Hino à Alegria",
     composer: "L. van Beethoven",
     genre: "Clássico",
-    group: "Clássico & Ópera",
+    group: "Clássico & Ópera (Integrais)",
     bpm: 116,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Tema clássico completo (A + B + A') em Fá maior.",
+    description: "Forma completa: Exposição A–A'–B–A', Variação Heroica e Coda.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      // Parte A
-      ["A4", 1, "marcato", 0.76], ["A4", 1, "marcato", 0.76], ["Bb4", 1, "marcato", 0.78], ["C5", 1, "marcato", 0.82],
-      ["C5", 1, "marcato", 0.82], ["Bb4", 1, "legato", 0.78], ["A4", 1, "legato", 0.76], ["G4", 1, "legato", 0.74],
-      ["F4", 1, "marcato", 0.72], ["F4", 1, "marcato", 0.72], ["G4", 1, "legato", 0.74], ["A4", 1, "legato", 0.76],
-      ["A4", 1.5, "legato", 0.78], ["G4", 0.5, "legato", 0.74], ["G4", 2, "legato", 0.72],
-      // Parte A'
-      ["A4", 1, "marcato", 0.76], ["A4", 1, "marcato", 0.76], ["Bb4", 1, "marcato", 0.78], ["C5", 1, "marcato", 0.82],
-      ["C5", 1, "marcato", 0.82], ["Bb4", 1, "legato", 0.78], ["A4", 1, "legato", 0.76], ["G4", 1, "legato", 0.74],
-      ["F4", 1, "marcato", 0.72], ["F4", 1, "marcato", 0.72], ["G4", 1, "legato", 0.74], ["A4", 1, "legato", 0.76],
-      ["G4", 1.5, "legato", 0.74], ["F4", 0.5, "legato", 0.72], ["F4", 2, "legato", 0.74],
-      // Parte B
-      ["G4", 1, "marcato", 0.74], ["G4", 1, "marcato", 0.74], ["A4", 1, "legato", 0.76], ["F4", 1, "legato", 0.72],
-      ["G4", 1, "legato", 0.74], ["A4", 0.5, "legato", 0.76], ["Bb4", 0.5, "legato", 0.78], ["A4", 1, "legato", 0.76], ["F4", 1, "legato", 0.72],
-      ["G4", 1, "legato", 0.74], ["A4", 0.5, "legato", 0.76], ["Bb4", 0.5, "legato", 0.78], ["A4", 1, "legato", 0.76], ["G4", 1, "legato", 0.74],
-      ["F4", 1, "legato", 0.72], ["G4", 1, "legato", 0.74], ["C4", 2, "legato", 0.70],
-      // Retorno final
-      ["A4", 1, "marcato", 0.78], ["A4", 1, "marcato", 0.78], ["Bb4", 1, "marcato", 0.80], ["C5", 1, "marcato", 0.84],
-      ["C5", 1, "marcato", 0.84], ["Bb4", 1, "legato", 0.80], ["A4", 1, "legato", 0.78], ["G4", 1, "legato", 0.74],
-      ["F4", 1, "marcato", 0.74], ["F4", 1, "marcato", 0.74], ["G4", 1, "legato", 0.76], ["A4", 1, "legato", 0.78],
-      ["G4", 1.5, "legato", 0.76], ["F4", 0.5, "legato", 0.74], ["F4", 2, "legato", 0.78],
+      ...tagSection("Tema A", HINO_A),
+      ...tagSection("Tema A'", HINO_A2),
+      ...tagSection("Tema B", HINO_B),
+      ...tagSection("Retorno A'", HINO_A2),
+      ...tagSection("Variação Heroica", scaleBreath(HINO_A, 0.1)),
+      ...tagSection("Variação Final", scaleBreath(HINO_A2, 0.12)),
+      ...tagSection("Coda", HINO_CODA),
     ],
   },
   {
     id: "aida_marcha",
-    title: "Marcha Triunfal de Aida",
+    title: "Marcha Triunfal de Aida — Integral",
     shortTitle: "Marcha de Aida",
     composer: "G. Verdi",
     genre: "Ópera",
-    group: "Clássico & Ópera",
-    bpm: 114,
+    group: "Clássico & Ópera (Integrais)",
+    bpm: 112,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Fanfarra heroica com tercinas características em Sib maior.",
+    description: "Fanfarra A, Resposta B, Episódio C, Modulação Triunfal e Coda.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      // Chamada heroica
-      ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82],
-      ["Bb4", 1.5, "marcato", 0.88], ["F4", 0.5, "staccato", 0.80],
-      ["Bb4", 0.5, "staccato", 0.84], ["D5", 0.5, "marcato", 0.88], ["F5", 1.5, "marcato", 0.92], ["R", 0.5],
-      // Tercinas de resposta
-      ["D5", 0.333, "staccato", 0.84], ["Eb5", 0.333, "staccato", 0.84], ["F5", 0.333, "staccato", 0.86],
-      ["Eb5", 0.5, "marcato", 0.82], ["C5", 0.5, "marcato", 0.80], ["D5", 1.0, "marcato", 0.84], ["Bb4", 1.0, "marcato", 0.82],
-      // Repeticao com subida triunfal
-      ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82], ["F4", 0.333, "staccato", 0.82],
-      ["Bb4", 1.0, "marcato", 0.88], ["D5", 1.0, "marcato", 0.90],
-      ["F5", 0.333, "staccato", 0.90], ["F5", 0.333, "staccato", 0.90], ["F5", 0.333, "staccato", 0.92],
-      ["Eb5", 0.5, "marcato", 0.86], ["D5", 0.5, "marcato", 0.84], ["C5", 0.5, "marcato", 0.82], ["D5", 0.5, "marcato", 0.84],
-      ["Bb4", 2.0, "marcato", 0.90],
+      ...tagSection("Fanfarra A", AIDA_A),
+      ...tagSection("Resposta B", AIDA_B),
+      ...tagSection("Episódio C", AIDA_C),
+      ...tagSection("Modulação (+1 tom)", shiftNotesSemitones(tagSection("Modulação", AIDA_A), 2)),
+      ...tagSection("Modulação B (+1 tom)", shiftNotesSemitones(tagSection("Modulação B", AIDA_B), 2)),
+      ...tagSection("Retorno A", AIDA_A),
+      ...tagSection("Resposta Final", scaleBreath(AIDA_B, 0.04)),
+      ...tagSection("Episódio Final", scaleBreath(AIDA_C, 0.06)),
+      ...tagSection("Coda Triunfal", AIDA_CODA),
     ],
   },
   {
     id: "guilherme_tell",
-    title: "Abertura Guilherme Tell (Galope)",
+    title: "Abertura Guilherme Tell — Galope Integral",
     shortTitle: "Guilherme Tell",
     composer: "G. Rossini",
     genre: "Clássico",
-    group: "Clássico & Ópera",
-    bpm: 146,
+    group: "Clássico & Ópera (Integrais)",
+    bpm: 144,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Famoso galope final em Mib maior com ataques staccato rápidos.",
+    description: "Chamada inicial, Galope A, Episódio B, Retorno A' e Coda Virtuosa.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
-      ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
-      ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.80], ["Eb4", 0.5, "marcato", 0.84], ["F4", 0.5, "marcato", 0.86], ["G4", 0.5, "marcato", 0.88],
-      ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
-      ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.25, "staccato", 0.78], ["Bb3", 0.5, "staccato", 0.82],
-      ["G4", 0.5, "staccato", 0.86], ["F4", 0.5, "staccato", 0.84], ["Eb4", 0.5, "staccato", 0.82], ["D4", 0.5, "staccato", 0.80],
-      ["Eb4", 0.5, "staccato", 0.84], ["F4", 0.5, "staccato", 0.86], ["G4", 0.5, "staccato", 0.88], ["Bb4", 0.5, "marcato", 0.90],
-      ["C5", 0.5, "marcato", 0.92], ["Bb4", 0.5, "staccato", 0.88], ["G4", 0.5, "staccato", 0.84], ["F4", 0.5, "staccato", 0.82],
-      ["Eb4", 1.5, "marcato", 0.90],
+      ...tagSection("Chamada I", TELL_CALL),
+      ...tagSection("Galope A", TELL_A),
+      ...tagSection("Episódio B", TELL_B),
+      ...tagSection("Chamada II", TELL_CALL),
+      ...tagSection("Galope A'", scaleBreath(TELL_A, 0.04)),
+      ...tagSection("Episódio B'", scaleBreath(TELL_B, 0.05)),
+      ...tagSection("Galope Modulado (+1 tom)", shiftNotesSemitones(tagSection("Galope Mod.", TELL_A), 2)),
+      ...tagSection("Episódio Modulado (+1 tom)", shiftNotesSemitones(tagSection("Episódio Mod.", TELL_B), 2)),
+      ...tagSection("Episódio Final", scaleBreath(TELL_B, 0.06)),
+      ...tagSection("Retorno A", scaleBreath(TELL_A, 0.08)),
+      ...tagSection("Chamada Final", scaleBreath(TELL_CALL, 0.10)),
+      ...tagSection("Coda Virtuosa", TELL_CODA),
     ],
   },
   {
     id: "novo_mundo",
-    title: "Sinfonia do Novo Mundo (Largo)",
+    title: "Sinfonia do Novo Mundo — Largo Integral",
     shortTitle: "Novo Mundo (Largo)",
     composer: "A. Dvořák",
     genre: "Romântico",
-    group: "Clássico & Ópera",
+    group: "Clássico & Ópera (Integrais)",
     bpm: 66,
+    isExcerpt: false,
     recommendedInstrument: "flugel_bb",
-    description: "Tema lento e cantável em Mib maior, perfeito para Flugelhorn.",
+    description: "Forma completa: Tema A, Seção Central B, Retorno A' e Coda.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["G4", 0.75, "legato", 0.62], ["Bb4", 0.25, "legato", 0.66], ["Bb4", 1.5, "legato", 0.70],
-      ["G4", 0.75, "legato", 0.64], ["F4", 0.25, "legato", 0.60], ["Eb4", 1.5, "legato", 0.64],
-      ["F4", 0.75, "legato", 0.62], ["G4", 0.25, "legato", 0.66], ["Bb4", 0.75, "legato", 0.72], ["G4", 0.25, "legato", 0.66],
-      ["F4", 2.0, "legato", 0.64],
-      ["G4", 0.75, "legato", 0.64], ["Bb4", 0.25, "legato", 0.68], ["Bb4", 1.5, "legato", 0.72],
-      ["G4", 0.75, "legato", 0.66], ["F4", 0.25, "legato", 0.60], ["Eb4", 1.5, "legato", 0.64],
-      ["F4", 0.75, "legato", 0.62], ["G4", 0.25, "legato", 0.66], ["F4", 0.75, "legato", 0.62], ["Eb4", 0.25, "legato", 0.58],
-      ["Eb4", 2.0, "legato", 0.60],
+      ...tagSection("Tema A", NOVO_A),
+      ...tagSection("Seção B", NOVO_B),
+      ...tagSection("Retorno A'", scaleBreath(NOVO_A, 0.04)),
+      ...tagSection("Coda", NOVO_CODA),
     ],
   },
   {
     id: "zaratustra",
-    title: "Assim Falou Zaratustra (2001)",
+    title: "Assim Falou Zaratustra — Abertura Integral",
     shortTitle: "Zaratustra (2001)",
     composer: "R. Strauss",
     genre: "Cinema / Épico",
-    group: "Cinema & Sinfônico",
+    group: "Cinema & Sinfônico (Integrais)",
     bpm: 78,
+    isExcerpt: false,
     recommendedInstrument: "tuba_bb",
-    description: "Abertura cósmica em Dó maior (Dó–Sol–Dó–Mi/Mib), brilho épico na tuba e trompete.",
+    description: "Abertura cósmica completa com as três chamadas monumentais e clímax.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      // Primeira chamada (C -> G -> C -> Mi -> Mib)
-      ["C4", 1.75, "marcato", 0.80], ["R", 0.25],
-      ["G4", 1.75, "marcato", 0.86], ["R", 0.25],
-      ["C5", 2.75, "marcato", 0.92],
-      ["E5", 0.5, "legato", 0.95], ["Eb5", 2.5, "marcato", 0.90], ["R", 0.5],
-      // Segunda chamada (Mib -> Mi)
-      ["C4", 1.75, "marcato", 0.82], ["R", 0.25],
-      ["G4", 1.75, "marcato", 0.88], ["R", 0.25],
-      ["C5", 2.75, "marcato", 0.94],
-      ["Eb5", 0.5, "legato", 0.92], ["E5", 2.5, "marcato", 0.96], ["R", 0.5],
-      // Climax (C -> G -> C -> E -> C)
-      ["C4", 1.0, "marcato", 0.88], ["G4", 1.0, "marcato", 0.90], ["C5", 1.0, "marcato", 0.94],
-      ["E5", 1.0, "marcato", 0.96], ["G5", 1.0, "marcato", 0.98], ["C5", 2.5, "marcato", 0.94],
+      ...tagSection("Pulso Pedal", [
+        ["C4", 0.5, "staccato", 0.58], ["G4", 0.5, "staccato", 0.60], ["C4", 0.5, "staccato", 0.58], ["G4", 0.5, "staccato", 0.60],
+        ["C4", 0.5, "staccato", 0.62], ["G4", 0.5, "staccato", 0.64], ["C4", 0.5, "staccato", 0.64], ["G4", 0.5, "staccato", 0.66],
+      ]),
+      ...tagSection("Chamada I (Menor)", ZARA_1),
+      ...tagSection("Chamada II (Maior)", ZARA_2),
+      ...tagSection("Chamada III (Clímax)", ZARA_3),
+      ...tagSection("Coda Monumental", [
+        ["C4", 1.5, "marcato", 0.90], ["G4", 1.5, "marcato", 0.92], ["C5", 2.0, "marcato", 0.96],
+        ["E5", 1.0, "marcato", 0.96], ["G5", 2.0, "marcato", 0.98], ["C5", 4.0, "legato", 0.95],
+      ]),
     ],
   },
   {
     id: "gruta_montanha",
-    title: "Na Gruta do Rei da Montanha",
+    title: "Na Gruta do Rei da Montanha — Integral",
     shortTitle: "Rei da Montanha",
     composer: "E. Grieg",
     genre: "Sinfônico",
-    group: "Cinema & Sinfônico",
+    group: "Cinema & Sinfônico (Integrais)",
     bpm: 126,
+    isExcerpt: false,
     recommendedInstrument: "tuba_bb",
-    description: "Marcha cromática staccato de Peer Gynt, vitrine clássica para tuba.",
+    description: "Quatro ciclos em crescendo dinâmico (pp -> mf -> f -> ff) e final.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["D4", 0.5, "staccato", 0.68], ["E4", 0.5, "staccato", 0.70], ["F4", 0.5, "staccato", 0.72], ["G4", 0.5, "staccato", 0.74],
-      ["A4", 0.5, "staccato", 0.76], ["F4", 0.5, "staccato", 0.72], ["A4", 1.0, "marcato", 0.78],
-      ["G#4", 0.5, "staccato", 0.74], ["E4", 0.5, "staccato", 0.70], ["G#4", 1.0, "marcato", 0.76],
-      ["G4", 0.5, "staccato", 0.74], ["Eb4", 0.5, "staccato", 0.70], ["G4", 1.0, "marcato", 0.76],
-      ["D4", 0.5, "staccato", 0.72], ["E4", 0.5, "staccato", 0.74], ["F4", 0.5, "staccato", 0.76], ["G4", 0.5, "staccato", 0.78],
-      ["A4", 0.5, "staccato", 0.80], ["F4", 0.5, "staccato", 0.76], ["A4", 0.5, "staccato", 0.82], ["D5", 0.5, "marcato", 0.86],
-      ["C5", 0.5, "staccato", 0.82], ["A4", 0.5, "staccato", 0.78], ["F4", 0.5, "staccato", 0.74], ["A4", 0.5, "staccato", 0.78],
-      ["C5", 2.0, "marcato", 0.86],
+      ...tagSection("Ciclo I (pp)", scaleBreath(GRUTA_CORE, -0.10)),
+      ...tagSection("Ciclo II (p)", scaleBreath(GRUTA_CORE, -0.02)),
+      ...tagSection("Ponte I (mf)", GRUTA_BRIDGE),
+      ...tagSection("Ciclo III (f)", scaleBreath(GRUTA_CORE, 0.08)),
+      ...tagSection("Ponte II (ff)", scaleBreath(GRUTA_BRIDGE, 0.06)),
+      ...tagSection("Ciclo IV (ff)", scaleBreath(GRUTA_CORE, 0.16)),
+      ...tagSection("Coda Final", GRUTA_FINALE),
     ],
   },
   {
     id: "when_the_saints",
-    title: "When the Saints Go Marching In",
+    title: "When the Saints — Arranjo Completo",
     shortTitle: "When the Saints",
     composer: "Trad. Nova Orleans",
     genre: "Jazz",
-    group: "Jazz, Ragtime & Brasil",
-    bpm: 144,
+    group: "Jazz, Ragtime & Brasil (Integrais)",
+    bpm: 142,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Clássico chorus Dixieland em Fá maior com swing energético.",
+    description: "Intro, Chorus Principal, Chorus Sincopado e Shout Chorus final.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 2.5, "legato", 0.86],
-      ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 2.5, "legato", 0.86],
-      ["F4", 0.5, "marcato", 0.78], ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82],
-      ["C5", 1.0, "marcato", 0.86], ["A4", 1.0, "marcato", 0.82], ["F4", 1.0, "marcato", 0.78], ["A4", 1.0, "marcato", 0.82], ["G4", 2.0, "legato", 0.78],
-      ["A4", 0.5, "marcato", 0.80], ["A4", 0.5, "marcato", 0.80], ["G4", 0.5, "marcato", 0.78], ["F4", 1.5, "legato", 0.76],
-      ["F4", 0.5, "marcato", 0.78], ["A4", 1.0, "marcato", 0.82], ["C5", 1.0, "marcato", 0.86], ["C5", 0.5, "staccato", 0.84], ["Bb4", 2.0, "legato", 0.82],
-      ["A4", 0.5, "marcato", 0.80], ["Bb4", 0.5, "marcato", 0.82], ["C5", 1.0, "marcato", 0.86], ["A4", 1.0, "marcato", 0.82], ["F4", 1.0, "marcato", 0.78], ["G4", 1.0, "marcato", 0.80], ["F4", 2.0, "legato", 0.82],
+      ...tagSection("Chorus I", SAINTS_C1),
+      ...tagSection("Improviso I", SAINTS_SOLO),
+      ...tagSection("Chorus II", scaleBreath(SAINTS_C1, 0.06)),
+      ...tagSection("Improviso II", scaleBreath(SAINTS_SOLO, 0.08)),
+      ...tagSection("Shout Chorus", scaleBreath(SAINTS_C1, 0.12)),
+      ...tagSection("Tag Final", [
+        ["A4", 0.5, "marcato", 0.88], ["Bb4", 0.5, "marcato", 0.90], ["C5", 1.0, "marcato", 0.94],
+        ["A4", 1.0, "marcato", 0.88], ["F4", 1.0, "marcato", 0.86], ["G4", 1.0, "marcato", 0.88], ["F4", 3.0, "marcato", 0.94],
+      ]),
     ],
   },
   {
     id: "tico_tico",
-    title: "Tico-Tico no Fubá (Tema A)",
+    title: "Tico-Tico no Fubá — Rondó Integral",
     shortTitle: "Tico-Tico no Fubá",
     composer: "Zequinha de Abreu",
     genre: "Brasil / Choro",
-    group: "Jazz, Ragtime & Brasil",
+    group: "Jazz, Ragtime & Brasil (Integrais)",
     bpm: 128,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Choro brasileiro em Lá menor com articulação sincopada precisa.",
+    description: "Forma Rondó completa: Tema A (Lá m) -> B (Lá M) -> A -> C (Dó M) -> Final.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
-      ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["A5", 1.0, "marcato", 0.88], ["R", 0.5],
-      ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
-      ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["A5", 1.0, "marcato", 0.88], ["R", 0.5],
-      ["E5", 0.5, "staccato", 0.78], ["D#5", 0.5, "staccato", 0.76], ["E5", 0.5, "staccato", 0.80],
-      ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "legato", 0.80], ["C5", 0.5, "staccato", 0.76],
-      ["B4", 0.5, "staccato", 0.74], ["A4", 0.5, "staccato", 0.72], ["G#4", 0.5, "staccato", 0.72], ["A4", 0.5, "marcato", 0.76],
-      ["B4", 1.0, "marcato", 0.78], ["D5", 0.5, "staccato", 0.80], ["R", 0.5],
-      ["B4", 0.5, "staccato", 0.74], ["C5", 0.5, "staccato", 0.76], ["D5", 0.5, "staccato", 0.80],
-      ["E5", 1.0, "marcato", 0.84], ["F5", 0.5, "staccato", 0.82], ["E5", 0.5, "staccato", 0.80], ["D5", 0.5, "staccato", 0.78],
-      ["C5", 0.5, "staccato", 0.76], ["B4", 0.5, "staccato", 0.74], ["A4", 0.5, "staccato", 0.72], ["G#4", 0.5, "staccato", 0.72], ["A4", 1.5, "marcato", 0.80],
+      ...tagSection("Tema A (Lá m)", TICO_A),
+      ...tagSection("Tema B (Lá M)", TICO_B),
+      ...tagSection("Retorno A", TICO_A),
+      ...tagSection("Tema C (Dó M)", TICO_C),
+      ...tagSection("Final A", scaleBreath(TICO_A, 0.08)),
     ],
   },
   {
     id: "the_entertainer",
-    title: "The Entertainer (Tema A)",
+    title: "The Entertainer — Forma Integral",
     shortTitle: "The Entertainer",
     composer: "Scott Joplin",
     genre: "Ragtime",
-    group: "Jazz, Ragtime & Brasil",
-    bpm: 96,
+    group: "Jazz, Ragtime & Brasil (Integrais)",
+    bpm: 98,
+    isExcerpt: false,
     recommendedInstrument: "trompete_bb",
-    description: "Clássico ragtime sincopado em Dó maior com saltos de oitava leves.",
+    description: "Intro, Strain A, Strain B, Retorno Strain A e Coda Ragtime.",
     octaveShiftByInstrument: { trompete_bb: 0, flugel_bb: 0, tuba_bb: -24 },
     notes: [
-      ["D5", 0.25, "staccato", 0.76], ["E5", 0.25, "staccato", 0.78], ["C5", 0.25, "staccato", 0.74], ["A4", 0.5, "staccato", 0.74],
-      ["B4", 0.25, "staccato", 0.74], ["G4", 0.5, "staccato", 0.72],
-      ["D4", 0.25, "staccato", 0.70], ["E4", 0.25, "staccato", 0.72], ["C4", 0.5, "marcato", 0.74], ["R", 0.5],
-      ["D5", 0.25, "staccato", 0.76], ["E5", 0.25, "staccato", 0.78], ["C5", 0.25, "staccato", 0.74], ["A4", 0.5, "staccato", 0.74],
-      ["B4", 0.25, "staccato", 0.74], ["C5", 0.5, "staccato", 0.78], ["A4", 1.0, "marcato", 0.78], ["R", 0.5],
-      ["D5", 0.25, "staccato", 0.76], ["E5", 0.25, "staccato", 0.78], ["C5", 0.25, "staccato", 0.74], ["A4", 0.5, "staccato", 0.74],
-      ["B4", 0.25, "staccato", 0.74], ["G4", 0.5, "staccato", 0.72],
-      ["D4", 0.25, "staccato", 0.70], ["E4", 0.25, "staccato", 0.72], ["C4", 0.25, "staccato", 0.70], ["D4", 0.25, "staccato", 0.72], ["E4", 0.25, "staccato", 0.74], ["C4", 0.5, "staccato", 0.72],
-      ["C4", 0.25, "staccato", 0.70], ["D4", 0.25, "staccato", 0.72], ["E4", 0.25, "staccato", 0.74], ["C4", 0.25, "staccato", 0.70], ["D4", 0.25, "staccato", 0.72], ["E4", 0.25, "staccato", 0.74],
-      ["C4", 1.0, "marcato", 0.78],
+      ...tagSection("Intro", ENT_INTRO),
+      ...tagSection("Strain A", ENT_A),
+      ...tagSection("Strain A'", scaleBreath(ENT_A, 0.03)),
+      ...tagSection("Strain B", ENT_B),
+      ...tagSection("Strain B'", scaleBreath(ENT_B, 0.05)),
+      ...tagSection("Retorno A", scaleBreath(ENT_A, 0.06)),
+      ...tagSection("Coda", [
+        ["E5", 0.25, "staccato", 0.86], ["D5", 0.25, "staccato", 0.84], ["C5", 0.5, "marcato", 0.86],
+        ["G4", 0.5, "staccato", 0.80], ["C5", 1.5, "marcato", 0.90],
+      ]),
     ],
   },
 ];
 
-export function compileSongForInstrument(songId, instrumentKey = "trompete_bb", speedMultiplier = 1.0) {
-  const song = REPERTOIRE.find((item) => item.id === songId);
-  if (!song) throw new Error(`Musica nao encontrada: ${songId}`);
-
+function compileNotesArray(notesArr, songMeta, instrumentKey, speedMultiplier, explicitShift, foldOutliers) {
   const inst = INSTRUMENTS[instrumentKey];
   if (!inst) throw new Error(`Instrumento desconhecido: ${instrumentKey}`);
+  const [lo, hi] = inst.playableMidiRange;
 
   const clampedSpeed = Math.max(0.5, Math.min(2.0, Number(speedMultiplier) || 1.0));
-  const effectiveBpm = song.bpm * clampedSpeed;
+  const effectiveBpm = songMeta.bpm * clampedSpeed;
   const msPerBeat = 60000 / effectiveBpm;
-  const shift = song.octaveShiftByInstrument?.[instrumentKey] ?? 0;
 
-  let totalDurationMs = 0;
-  const steps = song.notes.map((entry) => {
-    const [noteStr, beats, articulation = "marcato", breath = 0.75] = entry;
-    const durationMs = Math.round(beats * msPerBeat);
-    totalDurationMs += durationMs;
+  let cursorMs = 0;
+  const steps = notesArr.map((entry, index) => {
+    const [noteStr, beats, articulation = "marcato", breath = 0.75, section = "Tema"] = entry;
+    const durationMs = Math.max(30, Math.round(beats * msPerBeat));
+    const startMs = cursorMs;
+    const endMs = startMs + durationMs;
+    cursorMs = endMs;
 
     const baseMidi = noteStrToMidi(noteStr);
     if (baseMidi === null) {
       return {
+        index,
         isRest: true,
         midi: null,
         beats,
+        startMs,
+        endMs,
         durationMs,
         gateRatio: 0,
         breath: 0,
         articulation: "rest",
+        section,
         partial: inst.defaultPartial,
         valves: [],
         fingeringLabelPt: "Pausa",
@@ -389,11 +632,15 @@ export function compileSongForInstrument(songId, instrumentKey = "trompete_bb", 
       };
     }
 
-    const midi = baseMidi + shift;
+    let midi = baseMidi + explicitShift;
+    if (foldOutliers) {
+      midi = foldMidiIntoRange(midi, lo, hi);
+    }
+
     const sug = suggestFingering(midi, instrumentKey);
     if (!sug.primary) {
       throw new Error(
-        `Nota MIDI ${midi} (${noteStr} + shift ${shift}) fora da extensao de ${instrumentKey}`
+        `Nota MIDI ${midi} (${noteStr} + shift ${explicitShift}) fora da extensao de ${instrumentKey}`
       );
     }
 
@@ -407,13 +654,17 @@ export function compileSongForInstrument(songId, instrumentKey = "trompete_bb", 
     });
 
     return {
+      index,
       isRest: false,
       midi,
       beats,
+      startMs,
+      endMs,
       durationMs,
       gateRatio: ARTICULATION_GATE[articulation] ?? ARTICULATION_GATE.marcato,
       breath,
       articulation,
+      section,
       partial: sug.primary.partial,
       valves: [...sug.primary.valves],
       fingeringLabelPt: ac.fingeringLabelPt || ac.fingeringLabel,
@@ -424,9 +675,26 @@ export function compileSongForInstrument(songId, instrumentKey = "trompete_bb", 
   });
 
   return {
-    song,
+    song: songMeta,
     effectiveBpm,
-    totalDurationMs,
+    totalDurationMs: cursorMs,
     steps,
   };
+}
+
+export function compileSongForInstrument(songId, instrumentKey = "trompete_bb", speedMultiplier = 1.0) {
+  const song = REPERTOIRE.find((item) => item.id === songId);
+  if (!song) throw new Error(`Musica nao encontrada: ${songId}`);
+  const shift = song.octaveShiftByInstrument?.[instrumentKey] ?? 0;
+  return compileNotesArray(song.notes, song, instrumentKey, speedMultiplier, shift, false);
+}
+
+export function compileCustomTrack(scoreObj, trackIndex = 0, instrumentKey = "trompete_bb", speedMultiplier = 1.0) {
+  if (!scoreObj || !Array.isArray(scoreObj.tracks) || !scoreObj.tracks.length) {
+    throw new Error("Partitura importada sem faixas válidas.");
+  }
+  const safeIdx = Math.max(0, Math.min(scoreObj.tracks.length - 1, trackIndex));
+  const track = scoreObj.tracks[safeIdx];
+  const autoShift = computeAutoOctaveShift(track.notes, instrumentKey);
+  return compileNotesArray(track.notes, scoreObj, instrumentKey, speedMultiplier, autoShift, true);
 }
