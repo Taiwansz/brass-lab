@@ -34,9 +34,10 @@ def main():
 
     root = os.path.dirname(os.path.abspath(__file__))
     handler = functools.partial(BrassHandler, directory=root)
-    socketserver.TCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.allow_reuse_address = True
+    socketserver.ThreadingTCPServer.daemon_threads = True
 
-    with socketserver.TCPServer((args.host, args.port), handler) as httpd:
+    with socketserver.ThreadingTCPServer((args.host, args.port), handler) as httpd:
         if sys.stdout is not None:
             print(f"BRASS LAB serving at http://{args.host}:{args.port}", flush=True)
         httpd.serve_forever()

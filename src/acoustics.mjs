@@ -1,45 +1,85 @@
 /**
- * BRASS LAB - Physical Brass Acoustics & YIN Pitch Detection
- * Pure deterministic ESM module (zero dependencies).
+ * BRASS LAB - Acustica Fisica de Metais e Deteccao de Altura YIN
+ * Modulo ESM puro e deterministico (zero dependencias externas).
  */
 
 const FLAT_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const SOLFEGE_FLAT_NAMES = [
+  "Dó",
+  "Réb",
+  "Ré",
+  "Mib",
+  "Mi",
+  "Fá",
+  "Solb",
+  "Sol",
+  "Láb",
+  "Lá",
+  "Sib",
+  "Si",
+];
 
 export const INSTRUMENTS = {
-  tuba_bb: {
-    key: "tuba_bb",
-    name: "Tuba Bb (4 Pistos)",
-    shortName: "TUBA Bb",
-    specLabel: "TUBA Bb // 4-VALVE COMP",
-    valves: 4,
-    valveSemitones: [2, 1, 3, 5],
-    openLengthCm: 548.8,
-    fundamentalMidi: 22, // Bb0 = 29.135 Hz (18 ft open bore)
-    transposeSemitones: 0, // Concert bass clef pitch
-    partials: [1, 2, 3, 4, 5, 6, 7, 8],
-    defaultPartial: 2,
-    boreType: "Deep Conical",
-    formantHz: 250,
-    brightnessMax: 1400,
-    playableMidiRange: [29, 58], // F1 to Bb3
-  },
-  flugel_bb: {
-    key: "flugel_bb",
-    name: "Flugelhorn Bb (3 Pistos)",
-    shortName: "FLUGEL Bb",
-    specLabel: "FLUGEL Bb // 3-VALVE CONICAL",
+  trompete_bb: {
+    key: "trompete_bb",
+    name: "Trompete Sib (3 Pistos)",
+    shortName: "TROMPETE Sib",
+    specLabel: "TROMPETE Sib // 3 PISTOS + 3ª BOMBA",
     valves: 3,
     valveSemitones: [2, 1, 3],
     openLengthCm: 137.2,
-    fundamentalMidi: 46, // Bb2 = 116.54 Hz (4.5 ft open bore)
-    transposeSemitones: 2, // Written Bb treble clef = concert + 2 semitones
-    partials: [2, 3, 4, 5, 6, 7, 8],
+    fundamentalMidi: 46, // Sib2 real / Do3 escrito (pedal)
+    transposeSemitones: 2, // Clave de Sol em Sib = som real + 2 semitons
+    partials: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     defaultPartial: 2,
-    boreType: "Conical Mellow",
-    formantHz: 640,
-    brightnessMax: 3200,
-    playableMidiRange: [52, 82], // E3 to Bb5
+    boreType: "Cilíndrico-Cônico Brilhante",
+    formantHz: 1180,
+    brightnessMax: 5200,
+    playableMidiRange: [46, 89], // Do3 escrito (pedal) ate Sol6 escrito (superagudo)
+    chromaticFloorMidi: 52, // Mi3 real / Fa#3 escrito (1-2-3)
+    hasThirdSlideTrigger: true,
+    thirdSlideMaxCm: 3.5,
+  },
+  flugel_bb: {
+    key: "flugel_bb",
+    name: "Flugelhorn Sib (3 Pistos)",
+    shortName: "FLUGEL Sib",
+    specLabel: "FLUGEL Sib // 3 PISTOS CÔNICO",
+    valves: 3,
+    valveSemitones: [2, 1, 3],
+    openLengthCm: 137.2,
+    fundamentalMidi: 46, // Sib2 real / Do3 escrito
+    transposeSemitones: 2, // Clave de Sol em Sib = som real + 2 semitons
+    partials: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+    defaultPartial: 2,
+    boreType: "Cônico Aveludado",
+    formantHz: 620,
+    brightnessMax: 2900,
+    playableMidiRange: [52, 84], // Mi3 real / Fa#3 escrito ate Do6 real / Re6 escrito
+    chromaticFloorMidi: 52, // Mi3 real / Fa#3 escrito (1-2-3)
+    hasThirdSlideTrigger: true,
+    thirdSlideMaxCm: 3.5,
+  },
+  tuba_bb: {
+    key: "tuba_bb",
+    name: "Tuba Sib (4 Pistos)",
+    shortName: "TUBA Sib",
+    specLabel: "TUBA Sib // 4 PISTOS COMP.",
+    valves: 4,
+    valveSemitones: [2, 1, 3, 5],
+    openLengthCm: 548.8,
+    fundamentalMidi: 22, // Sib0 real = 29,135 Hz
+    transposeSemitones: 0, // Som real em clave de Fa
+    partials: [1, 2, 3, 4, 5, 6, 7, 8],
+    defaultPartial: 2,
+    boreType: "Cônico Profundo",
+    formantHz: 250,
+    brightnessMax: 1450,
+    playableMidiRange: [28, 58], // Mi1 ate Sib3
+    chromaticFloorMidi: 28,
+    hasThirdSlideTrigger: false,
+    thirdSlideMaxCm: 0,
   },
 };
 
@@ -61,18 +101,34 @@ export function midiToNoteName(midi) {
   const octave = Math.floor(rounded / 12) - 1;
   const name = FLAT_NAMES[pc];
   const sharpName = SHARP_NAMES[pc];
+  const solfege = SOLFEGE_FLAT_NAMES[pc];
   return {
     name,
     octave,
     label: `${name}${octave}`,
     flatLabel: `${name}${octave}`,
     sharpLabel: `${sharpName}${octave}`,
+    solfege,
+    labelPt: `${solfege}${octave}`,
   };
+}
+
+export function getRegisterZone(instrumentKey, targetMidi, partial) {
+  if (partial === 1) return "Pedal";
+  if (instrumentKey === "tuba_bb") {
+    if (targetMidi <= 35) return "Grave";
+    if (targetMidi <= 47) return "Médio";
+    return "Agudo";
+  }
+  if (targetMidi <= 59) return "Grave";
+  if (targetMidi <= 71) return "Médio";
+  if (targetMidi <= 82) return "Agudo";
+  return "Superagudo";
 }
 
 export function getValveSlideLengths(instrumentKey) {
   const inst = INSTRUMENTS[instrumentKey];
-  if (!inst) throw new Error(`Unknown instrument: ${instrumentKey}`);
+  if (!inst) throw new Error(`Instrumento desconhecido: ${instrumentKey}`);
   return inst.valveSemitones.map((semitones, idx) => ({
     valve: idx + 1,
     semitones,
@@ -94,27 +150,28 @@ function normalizeValves(valves, maxValves) {
 }
 
 export function computeAcousticState({
-  instrumentKey = "tuba_bb",
+  instrumentKey = "trompete_bb",
   valves = [],
   partial,
   tempC = 20,
   naturalPhysics = true,
+  thirdSlideCm = 0,
   a4 = 440,
 } = {}) {
   const inst = INSTRUMENTS[instrumentKey];
-  if (!inst) throw new Error(`Unknown instrument: ${instrumentKey}`);
+  if (!inst) throw new Error(`Instrumento desconhecido: ${instrumentKey}`);
 
   const activeValves = normalizeValves(valves, inst.valves);
   const effectivePartial = partial ?? inst.defaultPartial;
   const slides = getValveSlideLengths(instrumentKey);
 
   let semitonesDown = 0;
-  let addedLengthCm = 0;
+  let baseAddedLengthCm = 0;
   const valveBreakdown = slides.map((s) => {
     const active = activeValves.includes(s.valve);
     if (active) {
       semitonesDown += s.semitones;
-      addedLengthCm += s.addedCm;
+      baseAddedLengthCm += s.addedCm;
     }
     return {
       ...s,
@@ -123,17 +180,30 @@ export function computeAcousticState({
   });
 
   const openLengthCm = inst.openLengthCm;
-  const totalLengthCm = openLengthCm + addedLengthCm;
+  const basePhysicalLengthCm = openLengthCm + baseAddedLengthCm;
   const idealLengthCm = openLengthCm * Math.pow(2, semitonesDown / 12);
 
-  // Additive tubing length is shorter than multiplicative ideal length when >= 2 valves combine.
+  // Bomba movel do 3o pisto em formato U: puxar d cm adiciona 2 * d cm ao tubo quando o 3o pisto esta acionado.
+  const thirdSlideActive = inst.hasThirdSlideTrigger && activeValves.includes(3);
+  const rawSlide = Number.isFinite(Number(thirdSlideCm)) ? Number(thirdSlideCm) : 0;
+  const effectiveThirdSlideCm = thirdSlideActive
+    ? Math.max(0, Math.min(inst.thirdSlideMaxCm, rawSlide))
+    : 0;
+  const recommendedSlidePullCm = thirdSlideActive
+    ? Math.max(0, Math.min(inst.thirdSlideMaxCm, (idealLengthCm - basePhysicalLengthCm) / 2))
+    : 0;
+
+  const addedLengthCm = baseAddedLengthCm + effectiveThirdSlideCm * 2;
+  const totalLengthCm = openLengthCm + addedLengthCm;
+
+  // Comprimento aditivo dos pistos fica menor que o comprimento multiplicativo ideal em combinacoes.
   const valveErrorCents =
     activeValves.length === 0 ? 0 : 1200 * Math.log2(idealLengthCm / totalLengthCm);
 
-  // Natural 7th harmonic (7:4 ratio) sits ~31.17 cents flat relative to equal-temperament minor 7th.
+  // 7o harmonico natural (razao 7:4) fica ~31,17 cents abaixo da setima menor temperada.
   const partialErrorCents = effectivePartial === 7 ? -31.1741 : 0;
 
-  // Ambient air temperature shifts acoustic wave speed c = 331.3 + 0.606*T relative to 20 C reference.
+  // Temperatura do ar altera a velocidade do som c = 331,3 + 0,606*T em relacao a 20 C.
   const cNow = speedOfSound(tempC);
   const cRef = speedOfSound(20);
   const tempCents = 1200 * Math.log2(cNow / cRef);
@@ -148,6 +218,9 @@ export function computeAcousticState({
 
   const frequencyHz = baseFreqHz * Math.pow(2, totalCentsOffset / 1200);
   const wavelengthCm = (cNow * 100) / frequencyHz;
+  const registerZone = getRegisterZone(instrumentKey, targetMidi, effectivePartial);
+  const fingeringLabel = activeValves.length === 0 ? "OPEN" : activeValves.join("-");
+  const fingeringLabelPt = activeValves.length === 0 ? "Aberto" : activeValves.join("-");
 
   return {
     instrumentKey,
@@ -159,7 +232,8 @@ export function computeAcousticState({
     partial: effectivePartial,
     valves: activeValves,
     activeValves,
-    fingeringLabel: activeValves.length === 0 ? "OPEN" : activeValves.join("-"),
+    fingeringLabel,
+    fingeringLabelPt,
     openLengthCm,
     addedLengthCm,
     totalLengthCm,
@@ -168,6 +242,9 @@ export function computeAcousticState({
     speedOfSoundMs: cNow,
     tempC,
     naturalPhysics,
+    thirdSlideCm: effectiveThirdSlideCm,
+    recommendedSlidePullCm,
+    registerZone,
     valveErrorCents,
     partialErrorCents,
     tempCents,
@@ -176,9 +253,9 @@ export function computeAcousticState({
   };
 }
 
-export function suggestFingering(targetMidi, instrumentKey = "tuba_bb") {
+export function suggestFingering(targetMidi, instrumentKey = "trompete_bb") {
   const inst = INSTRUMENTS[instrumentKey];
-  if (!inst) throw new Error(`Unknown instrument: ${instrumentKey}`);
+  if (!inst) throw new Error(`Instrumento desconhecido: ${instrumentKey}`);
 
   const candidates = [];
   const totalMasks = 1 << inst.valves;
@@ -195,20 +272,29 @@ export function suggestFingering(targetMidi, instrumentKey = "tuba_bb") {
         partial: p,
         tempC: 20,
         naturalPhysics: true,
+        thirdSlideCm: 0,
       });
       if (state.targetMidi === targetMidi) {
         const absValveErr = Math.abs(state.valveErrorCents);
         const absTotalErr = Math.abs(state.valveErrorCents + state.partialErrorCents);
-        const comfortable = p >= 2 && p <= 6 ? 0 : 1;
+        // Prioridade: harmonicos confortaveis (2..8) > superagudos (9..12) > pedal (1).
+        const tierPenalty = p >= 2 && p <= 8 ? 0 : p >= 9 ? 1 : 2;
         candidates.push({
           partial: p,
           valves: pressed,
           fingeringLabel: state.fingeringLabel,
+          fingeringLabelPt: state.fingeringLabelPt,
           valveErrorCents: state.valveErrorCents,
           partialErrorCents: state.partialErrorCents,
           totalNaturalErrorCents: state.valveErrorCents + state.partialErrorCents,
           totalLengthCm: state.totalLengthCm,
-          _rank: absTotalErr * 100 + absValveErr * 10 + pressed.length * 4 + comfortable * 50 + p * 0.1,
+          recommendedSlidePullCm: state.recommendedSlidePullCm,
+          _rank:
+            tierPenalty * 10000 +
+            absTotalErr * 100 +
+            absValveErr * 10 +
+            pressed.length * 4 +
+            p * 0.1,
         });
       }
     }
@@ -225,12 +311,12 @@ export function suggestFingering(targetMidi, instrumentKey = "tuba_bb") {
 }
 
 /**
- * YIN fundamental frequency estimator with CMNDF and parabolic interpolation.
+ * Estimador de frequencia fundamental YIN com CMNDF e interpolacao parabolica.
  */
 export function detectPitchYIN(samples, sampleRate, options = {}) {
   const {
-    minFreq = 40,
-    maxFreq = 1200,
+    minFreq = 38,
+    maxFreq = 1500,
     threshold = 0.14,
     minRms = 0.008,
     a4 = 440,
@@ -280,7 +366,6 @@ export function detectPitchYIN(samples, sampleRate, options = {}) {
     }
   }
 
-  // Fallback to global minimum inside valid lag window if below relaxed ceiling
   if (tauEstimate === -1) {
     let bestTau = minTau;
     let bestVal = cmnd[minTau];
@@ -294,7 +379,7 @@ export function detectPitchYIN(samples, sampleRate, options = {}) {
     tauEstimate = bestTau;
   }
 
-  // Parabolic interpolation around tauEstimate for sub-sample precision
+  // Interpolacao parabolica ao redor de tauEstimate para precisao subamostral
   let betterTau = tauEstimate;
   if (tauEstimate > 1 && tauEstimate < maxTau) {
     const s0 = cmnd[tauEstimate - 1];
@@ -328,110 +413,164 @@ export function detectPitchYIN(samples, sampleRate, options = {}) {
 }
 
 export const DRILLS = {
-  lip_slurs: {
-    name: "Lip Slurs (Open Harmonics)",
-    tuba_bb: [
-      { midi: 34, durationMs: 650, breath: 0.72, label: "n=2 Bb1", partial: 2, forceValves: [] },
-      { midi: 41, durationMs: 550, breath: 0.76, label: "n=3 F2", partial: 3, forceValves: [] },
-      { midi: 46, durationMs: 550, breath: 0.80, label: "n=4 Bb2", partial: 4, forceValves: [] },
-      { midi: 50, durationMs: 650, breath: 0.84, label: "n=5 D3", partial: 5, forceValves: [] },
-      { midi: 46, durationMs: 550, breath: 0.78, label: "n=4 Bb2", partial: 4, forceValves: [] },
-      { midi: 41, durationMs: 550, breath: 0.74, label: "n=3 F2", partial: 3, forceValves: [] },
-      { midi: 34, durationMs: 900, breath: 0.70, label: "n=2 Bb1", partial: 2, forceValves: [] },
+  extensao_3p: {
+    name: "Extensão Real 3 Pistos (Fá#3 ao Dó6 / Pedal ao Agudo)",
+    trompete_bb: [
+      { midi: 46, durationMs: 850, breath: 0.72, label: "Pedal Dó3 [Aberto]", partial: 1, forceValves: [] },
+      { midi: 52, durationMs: 750, breath: 0.74, label: "Fá#3 [1-2-3 + 3ª Bomba]", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
+      { midi: 53, durationMs: 700, breath: 0.72, label: "Sol3 [1-3 + 3ª Bomba]", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 58, durationMs: 650, breath: 0.68, label: "Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 65, durationMs: 600, breath: 0.72, label: "Sol4 [Aberto]", partial: 3, forceValves: [] },
+      { midi: 70, durationMs: 600, breath: 0.76, label: "Dó5 [Aberto]", partial: 4, forceValves: [] },
+      { midi: 74, durationMs: 580, breath: 0.80, label: "Mi5 [Aberto]", partial: 5, forceValves: [] },
+      { midi: 77, durationMs: 580, breath: 0.84, label: "Sol5 [Aberto]", partial: 6, forceValves: [] },
+      { midi: 82, durationMs: 750, breath: 0.88, label: "Dó6 [Aberto]", partial: 8, forceValves: [] },
+      { midi: 89, durationMs: 850, breath: 0.94, label: "Sol6 Superagudo [Aberto]", partial: 12, forceValves: [] },
     ],
     flugel_bb: [
-      { midi: 58, durationMs: 600, breath: 0.65, label: "n=2 Bb3", partial: 2, forceValves: [] },
-      { midi: 65, durationMs: 520, breath: 0.70, label: "n=3 F4", partial: 3, forceValves: [] },
-      { midi: 70, durationMs: 520, breath: 0.76, label: "n=4 Bb4", partial: 4, forceValves: [] },
-      { midi: 74, durationMs: 600, breath: 0.82, label: "n=5 D5", partial: 5, forceValves: [] },
-      { midi: 70, durationMs: 520, breath: 0.74, label: "n=4 Bb4", partial: 4, forceValves: [] },
-      { midi: 65, durationMs: 520, breath: 0.68, label: "n=3 F4", partial: 3, forceValves: [] },
-      { midi: 58, durationMs: 850, breath: 0.62, label: "n=2 Bb3", partial: 2, forceValves: [] },
+      { midi: 52, durationMs: 780, breath: 0.70, label: "Fá#3 [1-2-3 + 3ª Bomba]", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
+      { midi: 53, durationMs: 720, breath: 0.68, label: "Sol3 [1-3 + 3ª Bomba]", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 58, durationMs: 650, breath: 0.65, label: "Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 65, durationMs: 600, breath: 0.70, label: "Sol4 [Aberto]", partial: 3, forceValves: [] },
+      { midi: 70, durationMs: 600, breath: 0.74, label: "Dó5 [Aberto]", partial: 4, forceValves: [] },
+      { midi: 74, durationMs: 600, breath: 0.78, label: "Mi5 [Aberto]", partial: 5, forceValves: [] },
+      { midi: 77, durationMs: 620, breath: 0.82, label: "Sol5 [Aberto]", partial: 6, forceValves: [] },
+      { midi: 82, durationMs: 800, breath: 0.86, label: "Dó6 [Aberto]", partial: 8, forceValves: [] },
+      { midi: 84, durationMs: 850, breath: 0.88, label: "Ré6 [Aberto]", partial: 9, forceValves: [] },
+    ],
+    tuba_bb: [
+      { midi: 28, durationMs: 850, breath: 0.84, label: "Mi1 [2-4]", partial: 2, forceValves: [2, 4] },
+      { midi: 29, durationMs: 800, breath: 0.82, label: "Fá1 [4]", partial: 2, forceValves: [4] },
+      { midi: 34, durationMs: 700, breath: 0.76, label: "Sib1 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 41, durationMs: 650, breath: 0.78, label: "Fá2 [Aberto]", partial: 3, forceValves: [] },
+      { midi: 46, durationMs: 650, breath: 0.80, label: "Sib2 [Aberto]", partial: 4, forceValves: [] },
+      { midi: 50, durationMs: 650, breath: 0.84, label: "Ré3 [Aberto]", partial: 5, forceValves: [] },
+      { midi: 53, durationMs: 700, breath: 0.86, label: "Fá3 [Aberto]", partial: 6, forceValves: [] },
+      { midi: 58, durationMs: 850, breath: 0.90, label: "Sib3 [Aberto]", partial: 8, forceValves: [] },
     ],
   },
-  fourth_valve_lab: {
-    name: "Intonation Proof (1-3 vs 4th / 1-2 vs 3rd)",
-    tuba_bb: [
-      { midi: 34, durationMs: 700, breath: 0.75, label: "REF Bb1 (OPEN)", partial: 2, forceValves: [] },
-      { midi: 29, durationMs: 1100, breath: 0.82, label: "F1 [1-3] SHARP", partial: 2, forceValves: [1, 3] },
-      { midi: 29, durationMs: 1100, breath: 0.82, label: "F1 [4] PURE", partial: 2, forceValves: [4] },
-      { midi: 36, durationMs: 1000, breath: 0.78, label: "C2 [1-3] SHARP", partial: 3, forceValves: [1, 3] },
-      { midi: 36, durationMs: 1100, breath: 0.78, label: "C2 [4] PURE", partial: 3, forceValves: [4] },
-      { midi: 28, durationMs: 1100, breath: 0.86, label: "E1 [1-2-3] SHARP", partial: 2, forceValves: [1, 2, 3] },
-      { midi: 28, durationMs: 1200, breath: 0.86, label: "E1 [2-4] IMPROVED", partial: 2, forceValves: [2, 4] },
+  prova_afinacao: {
+    name: "Prova de Afinação (1-3 vs 3ª Bomba / 4º Pisto)",
+    trompete_bb: [
+      { midi: 58, durationMs: 650, breath: 0.68, label: "REF Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 55, durationMs: 900, breath: 0.72, label: "Lá3 [1-2] +10,6c", partial: 2, forceValves: [1, 2] },
+      { midi: 55, durationMs: 950, breath: 0.72, label: "Lá3 [3] Puro", partial: 2, forceValves: [3], thirdSlideCm: 0 },
+      { midi: 53, durationMs: 1050, breath: 0.76, label: "Sol3 [1-3] +30,3c", partial: 2, forceValves: [1, 3], thirdSlideCm: 0 },
+      { midi: 53, durationMs: 1100, breath: 0.76, label: "Sol3 [1-3] 3ª Bomba 1,59 cm", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 52, durationMs: 1050, breath: 0.78, label: "Fá#3 [1-2-3] +53,5c", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 0 },
+      { midi: 52, durationMs: 1150, breath: 0.78, label: "Fá#3 [1-2-3] 3ª Bomba 2,96 cm", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
+      { midi: 58, durationMs: 850, breath: 0.68, label: "Repouso Dó4 [Aberto]", partial: 2, forceValves: [] },
     ],
     flugel_bb: [
-      { midi: 58, durationMs: 650, breath: 0.65, label: "REF Bb3 (OPEN)", partial: 2, forceValves: [] },
-      { midi: 55, durationMs: 950, breath: 0.72, label: "G3 [1-2] +10.6c", partial: 2, forceValves: [1, 2] },
-      { midi: 55, durationMs: 1000, breath: 0.72, label: "G3 [3] PURE", partial: 2, forceValves: [3] },
-      { midi: 53, durationMs: 1050, breath: 0.74, label: "F3 [1-3] +30.3c", partial: 2, forceValves: [1, 3] },
-      { midi: 52, durationMs: 1100, breath: 0.76, label: "E3 [1-2-3] +53.5c", partial: 2, forceValves: [1, 2, 3] },
-      { midi: 58, durationMs: 900, breath: 0.68, label: "HOME Bb3 (OPEN)", partial: 2, forceValves: [] },
+      { midi: 58, durationMs: 650, breath: 0.65, label: "REF Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 55, durationMs: 900, breath: 0.70, label: "Lá3 [1-2] +10,6c", partial: 2, forceValves: [1, 2] },
+      { midi: 55, durationMs: 950, breath: 0.70, label: "Lá3 [3] Puro", partial: 2, forceValves: [3], thirdSlideCm: 0 },
+      { midi: 53, durationMs: 1050, breath: 0.74, label: "Sol3 [1-3] +30,3c", partial: 2, forceValves: [1, 3], thirdSlideCm: 0 },
+      { midi: 53, durationMs: 1100, breath: 0.74, label: "Sol3 [1-3] 3ª Bomba 1,59 cm", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 52, durationMs: 1050, breath: 0.76, label: "Fá#3 [1-2-3] +53,5c", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 0 },
+      { midi: 52, durationMs: 1150, breath: 0.76, label: "Fá#3 [1-2-3] 3ª Bomba 2,96 cm", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
+      { midi: 58, durationMs: 850, breath: 0.65, label: "Repouso Dó4 [Aberto]", partial: 2, forceValves: [] },
+    ],
+    tuba_bb: [
+      { midi: 34, durationMs: 700, breath: 0.75, label: "REF Sib1 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 29, durationMs: 1100, breath: 0.82, label: "Fá1 [1-3] +30,3c", partial: 2, forceValves: [1, 3] },
+      { midi: 29, durationMs: 1100, breath: 0.82, label: "Fá1 [4] Puro", partial: 2, forceValves: [4] },
+      { midi: 36, durationMs: 1000, breath: 0.78, label: "Dó2 [1-3] +30,3c", partial: 3, forceValves: [1, 3] },
+      { midi: 36, durationMs: 1100, breath: 0.78, label: "Dó2 [4] Puro", partial: 3, forceValves: [4] },
+      { midi: 28, durationMs: 1100, breath: 0.86, label: "Mi1 [1-2-3] +53,5c", partial: 2, forceValves: [1, 2, 3] },
+      { midi: 28, durationMs: 1200, breath: 0.86, label: "Mi1 [2-4] Compensado", partial: 2, forceValves: [2, 4] },
     ],
   },
-  bb_arpeggio: {
-    name: "Bb Major Orchestral Arpeggio",
-    tuba_bb: [
-      { midi: 34, durationMs: 520, breath: 0.78, label: "Bb1" },
-      { midi: 38, durationMs: 480, breath: 0.78, label: "D2" },
-      { midi: 41, durationMs: 480, breath: 0.80, label: "F2" },
-      { midi: 46, durationMs: 650, breath: 0.84, label: "Bb2" },
-      { midi: 50, durationMs: 480, breath: 0.82, label: "D3" },
-      { midi: 46, durationMs: 480, breath: 0.78, label: "Bb2" },
-      { midi: 41, durationMs: 480, breath: 0.75, label: "F2" },
-      { midi: 34, durationMs: 950, breath: 0.72, label: "Bb1" },
+  flexibilidade: {
+    name: "Flexibilidade Labial (Série Harmônica)",
+    trompete_bb: [
+      { midi: 58, durationMs: 580, breath: 0.68, label: "n=2 Dó4", partial: 2, forceValves: [] },
+      { midi: 65, durationMs: 520, breath: 0.72, label: "n=3 Sol4", partial: 3, forceValves: [] },
+      { midi: 70, durationMs: 520, breath: 0.76, label: "n=4 Dó5", partial: 4, forceValves: [] },
+      { midi: 74, durationMs: 520, breath: 0.80, label: "n=5 Mi5", partial: 5, forceValves: [] },
+      { midi: 77, durationMs: 600, breath: 0.84, label: "n=6 Sol5", partial: 6, forceValves: [] },
+      { midi: 74, durationMs: 520, breath: 0.78, label: "n=5 Mi5", partial: 5, forceValves: [] },
+      { midi: 70, durationMs: 520, breath: 0.74, label: "n=4 Dó5", partial: 4, forceValves: [] },
+      { midi: 65, durationMs: 520, breath: 0.70, label: "n=3 Sol4", partial: 3, forceValves: [] },
+      { midi: 58, durationMs: 850, breath: 0.66, label: "n=2 Dó4", partial: 2, forceValves: [] },
     ],
     flugel_bb: [
-      { midi: 58, durationMs: 480, breath: 0.64, label: "Bb3" },
-      { midi: 62, durationMs: 440, breath: 0.68, label: "D4" },
-      { midi: 65, durationMs: 440, breath: 0.72, label: "F4" },
-      { midi: 70, durationMs: 620, breath: 0.78, label: "Bb4" },
-      { midi: 74, durationMs: 460, breath: 0.80, label: "D5" },
-      { midi: 70, durationMs: 440, breath: 0.74, label: "Bb4" },
-      { midi: 65, durationMs: 440, breath: 0.70, label: "F4" },
-      { midi: 58, durationMs: 900, breath: 0.62, label: "Bb3" },
+      { midi: 58, durationMs: 600, breath: 0.64, label: "n=2 Dó4", partial: 2, forceValves: [] },
+      { midi: 65, durationMs: 520, breath: 0.68, label: "n=3 Sol4", partial: 3, forceValves: [] },
+      { midi: 70, durationMs: 520, breath: 0.74, label: "n=4 Dó5", partial: 4, forceValves: [] },
+      { midi: 74, durationMs: 620, breath: 0.80, label: "n=5 Mi5", partial: 5, forceValves: [] },
+      { midi: 70, durationMs: 520, breath: 0.72, label: "n=4 Dó5", partial: 4, forceValves: [] },
+      { midi: 65, durationMs: 520, breath: 0.68, label: "n=3 Sol4", partial: 3, forceValves: [] },
+      { midi: 58, durationMs: 850, breath: 0.62, label: "n=2 Dó4", partial: 2, forceValves: [] },
+    ],
+    tuba_bb: [
+      { midi: 34, durationMs: 650, breath: 0.72, label: "n=2 Sib1", partial: 2, forceValves: [] },
+      { midi: 41, durationMs: 550, breath: 0.76, label: "n=3 Fá2", partial: 3, forceValves: [] },
+      { midi: 46, durationMs: 550, breath: 0.80, label: "n=4 Sib2", partial: 4, forceValves: [] },
+      { midi: 50, durationMs: 650, breath: 0.84, label: "n=5 Ré3", partial: 5, forceValves: [] },
+      { midi: 46, durationMs: 550, breath: 0.78, label: "n=4 Sib2", partial: 4, forceValves: [] },
+      { midi: 41, durationMs: 550, breath: 0.74, label: "n=3 Fá2", partial: 3, forceValves: [] },
+      { midi: 34, durationMs: 900, breath: 0.70, label: "n=2 Sib1", partial: 2, forceValves: [] },
     ],
   },
-  solemn_chorale: {
-    name: "Solemn Chorale Cadence (Eb / Bb)",
-    tuba_bb: [
-      { midi: 39, durationMs: 1150, breath: 0.72, label: "Eb2" },
-      { midi: 38, durationMs: 1000, breath: 0.68, label: "D2" },
-      { midi: 36, durationMs: 1000, breath: 0.70, label: "C2" },
-      { midi: 34, durationMs: 1200, breath: 0.74, label: "Bb1" },
-      { midi: 39, durationMs: 1000, breath: 0.74, label: "Eb2" },
-      { midi: 41, durationMs: 1100, breath: 0.76, label: "F2" },
-      { midi: 34, durationMs: 1500, breath: 0.70, label: "Bb1" },
+  coral_solene: {
+    name: "Coral Solene (Mib / Sib)",
+    trompete_bb: [
+      { midi: 63, durationMs: 1100, breath: 0.64, label: "Fá4 (Mib)" },
+      { midi: 62, durationMs: 950, breath: 0.62, label: "Mi4 (Ré)" },
+      { midi: 60, durationMs: 950, breath: 0.62, label: "Ré4 (Dó)" },
+      { midi: 58, durationMs: 1150, breath: 0.64, label: "Dó4 (Sib)" },
+      { midi: 63, durationMs: 950, breath: 0.66, label: "Fá4 (Mib)" },
+      { midi: 65, durationMs: 1050, breath: 0.68, label: "Sol4 (Fá)" },
+      { midi: 58, durationMs: 1450, breath: 0.62, label: "Dó4 (Sib)" },
     ],
     flugel_bb: [
-      { midi: 63, durationMs: 1100, breath: 0.60, label: "Eb4" },
-      { midi: 62, durationMs: 950, breath: 0.58, label: "D4" },
-      { midi: 60, durationMs: 950, breath: 0.58, label: "C4" },
-      { midi: 58, durationMs: 1150, breath: 0.60, label: "Bb3" },
-      { midi: 63, durationMs: 950, breath: 0.62, label: "Eb4" },
-      { midi: 65, durationMs: 1050, breath: 0.64, label: "F4" },
-      { midi: 58, durationMs: 1450, breath: 0.58, label: "Bb3" },
+      { midi: 63, durationMs: 1100, breath: 0.60, label: "Fá4 (Mib)" },
+      { midi: 62, durationMs: 950, breath: 0.58, label: "Mi4 (Ré)" },
+      { midi: 60, durationMs: 950, breath: 0.58, label: "Ré4 (Dó)" },
+      { midi: 58, durationMs: 1150, breath: 0.60, label: "Dó4 (Sib)" },
+      { midi: 63, durationMs: 950, breath: 0.62, label: "Fá4 (Mib)" },
+      { midi: 65, durationMs: 1050, breath: 0.64, label: "Sol4 (Fá)" },
+      { midi: 58, durationMs: 1450, breath: 0.58, label: "Dó4 (Sib)" },
+    ],
+    tuba_bb: [
+      { midi: 39, durationMs: 1150, breath: 0.72, label: "Mib2" },
+      { midi: 38, durationMs: 1000, breath: 0.68, label: "Ré2" },
+      { midi: 36, durationMs: 1000, breath: 0.70, label: "Dó2" },
+      { midi: 34, durationMs: 1200, breath: 0.74, label: "Sib1" },
+      { midi: 39, durationMs: 1000, breath: 0.74, label: "Mib2" },
+      { midi: 41, durationMs: 1100, breath: 0.76, label: "Fá2" },
+      { midi: 34, durationMs: 1500, breath: 0.70, label: "Sib1" },
     ],
   },
-  chromatic_desc: {
-    name: "Chromatic Piston Descent",
-    tuba_bb: [
-      { midi: 34, durationMs: 420, breath: 0.78, label: "Bb1 [0]" },
-      { midi: 33, durationMs: 420, breath: 0.78, label: "A1 [2]" },
-      { midi: 32, durationMs: 420, breath: 0.78, label: "Ab1 [1]" },
-      { midi: 31, durationMs: 420, breath: 0.80, label: "G1 [1-2]" },
-      { midi: 30, durationMs: 420, breath: 0.80, label: "Gb1 [2-3]" },
-      { midi: 29, durationMs: 520, breath: 0.82, label: "F1 [4]" },
-      { midi: 28, durationMs: 650, breath: 0.82, label: "E1 [2-4]" },
+  cromatica: {
+    name: "Descida Cromática Completa",
+    trompete_bb: [
+      { midi: 58, durationMs: 420, breath: 0.70, label: "Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 57, durationMs: 420, breath: 0.70, label: "Si3 [2]", partial: 2, forceValves: [2] },
+      { midi: 56, durationMs: 420, breath: 0.70, label: "Sib3 [1]", partial: 2, forceValves: [1] },
+      { midi: 55, durationMs: 420, breath: 0.72, label: "Lá3 [3]", partial: 2, forceValves: [3] },
+      { midi: 54, durationMs: 420, breath: 0.72, label: "Láb3 [2-3]", partial: 2, forceValves: [2, 3], thirdSlideCm: 0.77 },
+      { midi: 53, durationMs: 520, breath: 0.74, label: "Sol3 [1-3 + 3ª Bomba]", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 52, durationMs: 650, breath: 0.76, label: "Fá#3 [1-2-3 + 3ª Bomba]", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
     ],
     flugel_bb: [
-      { midi: 58, durationMs: 400, breath: 0.68, label: "Bb3 [0]" },
-      { midi: 57, durationMs: 400, breath: 0.68, label: "A3 [2]" },
-      { midi: 56, durationMs: 400, breath: 0.68, label: "Ab3 [1]" },
-      { midi: 55, durationMs: 400, breath: 0.70, label: "G3 [3]" },
-      { midi: 54, durationMs: 400, breath: 0.70, label: "Gb3 [2-3]" },
-      { midi: 53, durationMs: 480, breath: 0.72, label: "F3 [1-3]" },
-      { midi: 52, durationMs: 620, breath: 0.74, label: "E3 [1-2-3]" },
+      { midi: 58, durationMs: 420, breath: 0.66, label: "Dó4 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 57, durationMs: 420, breath: 0.66, label: "Si3 [2]", partial: 2, forceValves: [2] },
+      { midi: 56, durationMs: 420, breath: 0.66, label: "Sib3 [1]", partial: 2, forceValves: [1] },
+      { midi: 55, durationMs: 420, breath: 0.68, label: "Lá3 [3]", partial: 2, forceValves: [3] },
+      { midi: 54, durationMs: 420, breath: 0.68, label: "Láb3 [2-3]", partial: 2, forceValves: [2, 3], thirdSlideCm: 0.77 },
+      { midi: 53, durationMs: 520, breath: 0.70, label: "Sol3 [1-3 + 3ª Bomba]", partial: 2, forceValves: [1, 3], thirdSlideCm: 1.59 },
+      { midi: 52, durationMs: 650, breath: 0.72, label: "Fá#3 [1-2-3 + 3ª Bomba]", partial: 2, forceValves: [1, 2, 3], thirdSlideCm: 2.96 },
+    ],
+    tuba_bb: [
+      { midi: 34, durationMs: 420, breath: 0.78, label: "Sib1 [Aberto]", partial: 2, forceValves: [] },
+      { midi: 33, durationMs: 420, breath: 0.78, label: "Lá1 [2]", partial: 2, forceValves: [2] },
+      { midi: 32, durationMs: 420, breath: 0.78, label: "Láb1 [1]", partial: 2, forceValves: [1] },
+      { midi: 31, durationMs: 420, breath: 0.80, label: "Sol1 [1-2]", partial: 2, forceValves: [1, 2] },
+      { midi: 30, durationMs: 420, breath: 0.80, label: "Solb1 [2-3]", partial: 2, forceValves: [2, 3] },
+      { midi: 29, durationMs: 520, breath: 0.82, label: "Fá1 [4]", partial: 2, forceValves: [4] },
+      { midi: 28, durationMs: 650, breath: 0.82, label: "Mi1 [2-4]", partial: 2, forceValves: [2, 4] },
     ],
   },
 };

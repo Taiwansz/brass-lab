@@ -1,6 +1,6 @@
 /**
- * BRASS LAB - Live Microphone Pitch & Intonation Engine
- * Captures raw instrument audio (no AGC/echo cancellation) and runs YIN pitch detection.
+ * BRASS LAB - Motor de Afinacao e Captura de Microfone ao Vivo
+ * Captura audio bruto do instrumento (sem AGC ou cancelamento de eco) e aplica YIN.
  */
 import { detectPitchYIN, suggestFingering } from "./acoustics.mjs";
 
@@ -16,10 +16,10 @@ export class MicTuner {
     this.rafId = null;
   }
 
-  async start({ instrumentKey = "tuba_bb", onReading, onError } = {}) {
+  async start({ instrumentKey = "trompete_bb", onReading, onError } = {}) {
     if (this.running) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      if (onError) onError("Microphone API unavailable in this browser context.");
+      if (onError) onError("API de microfone indisponível neste navegador.");
       return;
     }
 
@@ -36,7 +36,7 @@ export class MicTuner {
       const ctx = new AudioCtx();
       const source = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser();
-      // 4096 samples provides clean low-frequency resolution down to Tuba E1 (~41 Hz)
+      // 4096 amostras garantem resolucao limpa desde o Mi1 da tuba (~41 Hz) ate o superagudo do trompete
       analyser.fftSize = 4096;
       analyser.smoothingTimeConstant = 0.65;
 
@@ -58,7 +58,7 @@ export class MicTuner {
 
         const reading = detectPitchYIN(this.timeBuf, this.ctx.sampleRate, {
           minFreq: 38,
-          maxFreq: 1200,
+          maxFreq: 1500,
           threshold: 0.14,
           minRms: 0.008,
         });
@@ -83,9 +83,10 @@ export class MicTuner {
 
       this.rafId = requestAnimationFrame(loop);
     } catch (err) {
-      const msg = err && err.name === "NotAllowedError"
-        ? "Microphone permission denied. Allow mic input to tune your live horn."
-        : `Microphone initialization failed: ${err?.message || "unknown error"}`;
+      const msg =
+        err && err.name === "NotAllowedError"
+          ? "Permissão de microfone negada. Autorize a entrada de áudio para afinar seu instrumento."
+          : `Falha ao inicializar o microfone: ${err?.message || "erro desconhecido"}`;
       if (onError) onError(msg);
       this.stop();
     }

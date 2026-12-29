@@ -1,205 +1,261 @@
 <!doctype html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>BRASS LAB — Physical Acoustic Brass &amp; Intonation Bench</title>
-  <link rel="stylesheet" href="./src/iso/iso.css" />
+  <title>BRASS LAB — Bancada Acústica 3D para Metais</title>
+  <script type="importmap">
+    { "imports": { "three": "./src/vendor/three/three.module.min.js" } }
+  </script>
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="iso">
-  <div class="chassis">
-    <header class="topbar">
+<body>
+  <div class="hud-shell">
+    <!-- Barra Superior Flutuante -->
+    <header class="hud-topbar glass-panel" aria-label="Controles principais da bancada">
       <div class="brand-lockup">
         <span class="brand-mark" aria-hidden="true"></span>
-        <div>
+        <div class="brand-copy">
           <h1 class="brand-title">BRASS LAB</h1>
-          <p class="brand-sub">PHYSICAL ACOUSTIC BENCH // CONICAL VALVE SYNTHESIS &amp; YIN INTONATION</p>
+          <p class="brand-sub">Bancada Acústica 3D</p>
         </div>
       </div>
 
-      <div class="topbar-controls">
-        <div class="segmented" role="group" aria-label="Instrument selector">
-          <button type="button" class="seg-btn is-active" data-inst="tuba_bb">TUBA Bb 4V</button>
-          <button type="button" class="seg-btn" data-inst="flugel_bb">FLUGEL Bb 3V</button>
+      <div class="topbar-center">
+        <div class="segmented" role="group" aria-label="Selecionar instrumento">
+          <button type="button" class="seg-btn is-active" data-inst="trompete_bb">Trompete Sib 3P</button>
+          <button type="button" class="seg-btn" data-inst="flugel_bb">Flugelhorn Sib 3P</button>
+          <button type="button" class="seg-btn" data-inst="tuba_bb">Tuba Sib 4P</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="segmented cam-segmented" role="group" aria-label="Ângulos de câmera 3D">
+          <button type="button" class="seg-btn cam-btn is-active" data-cam="studio">Estúdio</button>
+          <button type="button" class="seg-btn cam-btn" data-cam="pistons">Pistos</button>
+          <button type="button" class="seg-btn cam-btn" data-cam="bell">Campana</button>
         </div>
 
-        <button type="button" id="physicsToggle" class="hw-toggle is-active" title="Toggle natural additive valve sharpness physics">
-          <span class="led"></span>
-          <span id="physicsLabel">NATURAL PHYSICS</span>
+        <button type="button" id="physicsToggle" class="pill-toggle is-active" title="Alternar física aditiva real dos pistos e harmônicos naturais">
+          <span class="led" aria-hidden="true"></span>
+          <span id="physicsLabel">Física Natural</span>
         </button>
 
-        <button type="button" id="micToggle" class="hw-toggle" title="Listen to real Tuba or Flugelhorn via microphone">
-          <span class="led"></span>
-          <span id="micLabel">LIVE MIC</span>
+        <button type="button" id="micToggle" class="pill-toggle" title="Captar instrumento real pelo microfone">
+          <span class="led" aria-hidden="true"></span>
+          <span id="micLabel">Microfone</span>
         </button>
       </div>
     </header>
 
-    <div id="micNotice" class="notice-bar" hidden></div>
+    <div id="micNotice" class="notice-bar glass-panel" role="status" aria-live="polite" hidden></div>
 
-    <main class="bench-grid">
-      <!-- Primary Isometric Valve Rig Card -->
-      <section class="module-card rig-card" aria-label="Mechanical isometric valve assembly">
+    <!-- Palco 3D Persistente (Tela Cheia no Desktop, 320px no Mobile) -->
+    <div id="stage3d" class="stage-3d" aria-label="Instrumento de metal interativo em 3D"></div>
+
+    <!-- Trilho Esquerdo Flutuante -->
+    <aside class="hud-left" aria-label="Gatilho, expressão e estudos">
+      <section id="thirdSlideSection" class="glass-panel rail-card">
         <div class="card-head">
-          <span class="fig-tag">FIG 01 // MECHANICAL RIG</span>
-          <span id="rigTitle" class="card-title">TUBA Bb (4 PISTONS)</span>
+          <span class="section-tag">Gatilho 3ª Bomba</span>
+          <span id="thirdSlideVal" class="mono-badge">0,0 cm</span>
         </div>
 
-        <div id="valveRigMount" class="rig-stage"></div>
+        <label class="slider-ctrl" for="thirdSlideSlider">
+          <span class="slider-label-row">
+            <span>Abertura da bomba</span>
+            <strong id="thirdSlideRec" class="text-brass">Rec: +0,0 cm</strong>
+          </span>
+          <input id="thirdSlideSlider" type="range" min="0" max="3.5" step="0.05" value="0" />
+        </label>
 
-        <div class="card-foot">
-          <span id="rigHint" class="hint-text">Keys 1-4 valves | Space blow | Up/Down partial | Tab switch horn</span>
-          <span id="rigReadout" class="readout-mono">L = 548.8 cm // OPEN</span>
+        <div class="slide-action-row">
+          <button type="button" id="autoSlideBtn" class="ctrl-btn-brass">Zerar Desvio</button>
+        </div>
+
+        <p id="thirdSlideNote" class="muted-note" hidden>Tuba 4P usa 4º pisto para compensação.</p>
+      </section>
+
+      <section class="glass-panel rail-card">
+        <div class="card-head">
+          <span class="section-tag">Expressão &amp; Ambiente</span>
+        </div>
+
+        <div class="sliders-stack">
+          <label class="slider-ctrl" for="breathSlider">
+            <span class="slider-label-row">
+              <span>Sopro</span>
+              <strong id="breathVal" class="num-val">72%</strong>
+            </span>
+            <input id="breathSlider" type="range" min="15" max="100" value="72" />
+          </label>
+
+          <label class="slider-ctrl" for="tempSlider">
+            <span class="slider-label-row">
+              <span>Temperatura</span>
+              <strong id="tempVal" class="num-val">20 °C</strong>
+            </span>
+            <input id="tempSlider" type="range" min="5" max="38" step="1" value="20" />
+          </label>
+
+          <label class="slider-ctrl" for="reverbSlider">
+            <span class="slider-label-row">
+              <span>Reverb de Sala</span>
+              <strong id="reverbVal" class="num-val">28%</strong>
+            </span>
+            <input id="reverbSlider" type="range" min="0" max="80" value="28" />
+          </label>
+
+          <label class="slider-ctrl" for="vibratoSlider">
+            <span class="slider-label-row">
+              <span>Vibrato</span>
+              <strong id="vibratoVal" class="num-val">0%</strong>
+            </span>
+            <input id="vibratoSlider" type="range" min="0" max="100" value="0" />
+          </label>
         </div>
       </section>
 
-      <!-- Analog Intonation & Telemetry Panel -->
-      <section class="module-card tuner-card" aria-label="Intonation dial and acoustic telemetry">
+      <section class="glass-panel rail-card">
         <div class="card-head">
-          <span class="fig-tag">FIG 02 // INTONATION DIAL</span>
-          <span id="modeBadge" class="badge-mono">SYNTH MODEL</span>
+          <span class="section-tag">Estudos Automatizados</span>
+          <span id="drillStepLabel" class="mono-meta">PRONTO</span>
         </div>
 
-        <div class="canvas-wrap dial-wrap">
-          <canvas id="tunerCanvas" aria-label="Analog chromatic cent offset gauge"></canvas>
+        <select id="drillSelect" class="ctrl-select" aria-label="Selecionar estudo automatizado">
+          <option value="prova_afinacao">Prova Afinação (1-3 / 3ª Bomba)</option>
+          <option value="extensao_3p">Extensão 3P e Harmônicos</option>
+          <option value="flexibilidade">Flexibilidade Labial</option>
+          <option value="coral_solene">Coral Solene (Mib / Sib)</option>
+          <option value="cromatica">Descida Cromática</option>
+        </select>
+
+        <div class="drill-actions">
+          <button type="button" id="playDrillBtn" class="ctrl-btn-brass">Tocar Estudo</button>
+          <button type="button" id="stopDrillBtn" class="ctrl-btn-ghost" disabled>Parar</button>
+        </div>
+
+        <p id="drillStatus" class="drill-status">Selecione um estudo para automatizar pistos e gatilho.</p>
+      </section>
+    </aside>
+
+    <!-- Trilho Direito Flutuante -->
+    <aside class="hud-right" aria-label="Afinação, telemetria e espectro acústico">
+      <section class="glass-panel rail-card">
+        <div class="card-head">
+          <span class="section-tag">Afinação em Tempo Real</span>
+          <span id="modeBadge" class="status-pill">MODELO</span>
+        </div>
+
+        <div class="canvas-wrap tuner-wrap">
+          <canvas id="tunerCanvas" aria-label="Mostrador analógico de desvio em cents"></canvas>
         </div>
 
         <div class="telemetry-grid">
           <div class="metric-cell">
-            <span class="metric-label">CONCERT</span>
-            <span id="metricConcert" class="metric-val">Bb1</span>
+            <span class="metric-label">Escrita (Sib)</span>
+            <span id="metricWritten" class="metric-val">Dó4 · C4</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-label">WRITTEN</span>
-            <span id="metricWritten" class="metric-val">Bb1</span>
+            <span class="metric-label">Real (Concerto)</span>
+            <span id="metricConcert" class="metric-val">Sib3 · Bb3</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-label">FINGERING</span>
-            <span id="metricFingering" class="metric-val metric-brass">OPEN</span>
+            <span class="metric-label">Registro</span>
+            <span id="metricRegister" class="metric-val">Médio</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-label">FREQUENCY</span>
-            <span id="metricFreq" class="metric-val">58.27 Hz</span>
+            <span class="metric-label">Dedilhado</span>
+            <span id="metricFingering" class="metric-val metric-brass">Aberto</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-label">VALVE ERR</span>
-            <span id="metricValveErr" class="metric-val">+0.0 c</span>
+            <span class="metric-label">Frequência</span>
+            <span id="metricFreq" class="metric-val num-val">233,08 Hz</span>
           </div>
           <div class="metric-cell">
-            <span class="metric-label">TUBE DELTA</span>
-            <span id="metricDelta" class="metric-val">+0.0 cm</span>
+            <span class="metric-label">Desvio Pistos</span>
+            <span id="metricValveErr" class="metric-val num-val metric-pure">+0,0 c</span>
           </div>
         </div>
 
         <div id="suggestionBar" class="suggestion-bar">
-          <span class="sug-label">OPTIMAL</span>
-          <span id="sugText" class="sug-text">Open bore (0.0c pure)</span>
+          <span class="sug-label">Diagnóstico</span>
+          <span id="sugText" class="sug-text">Tubo aberto centrado (0,0c).</span>
         </div>
       </section>
 
-      <!-- Standing Pressure Wave -->
-      <section class="module-card wave-card" aria-label="Bore standing pressure wave">
+      <section class="glass-panel rail-card canvas-card">
         <div class="card-head">
-          <span class="fig-tag">FIG 03 // CONICAL STANDING WAVE</span>
-          <span id="waveTempLabel" class="card-title">20.0 C // c = 343.4 m/s</span>
+          <span class="section-tag">Onda Estacionária</span>
+          <span id="waveTempLabel" class="mono-meta num-val">20,0 °C · 343,4 m/s</span>
         </div>
         <div class="canvas-wrap wave-wrap">
-          <canvas id="waveCanvas" aria-label="Animated conical bore standing acoustic wave"></canvas>
+          <canvas id="waveCanvas" aria-label="Onda estacionária de pressão no tubo cônico"></canvas>
         </div>
       </section>
 
-      <!-- Harmonic FFT Overtone Spectrum -->
-      <section class="module-card spec-card" aria-label="Harmonic overtone spectrum">
+      <section class="glass-panel rail-card canvas-card">
         <div class="card-head">
-          <span class="fig-tag">FIG 04 // OVERTONE SPECTRUM</span>
-          <span id="audioStateLabel" class="card-title">ENGINE READY</span>
+          <span class="section-tag">Espectro Harmônico</span>
+          <span id="audioStateLabel" class="mono-meta">ÁUDIO PRONTO</span>
         </div>
         <div class="canvas-wrap spec-wrap">
-          <canvas id="spectrumCanvas" aria-label="Real-time harmonic spectrum bars f1 through f8"></canvas>
+          <canvas id="spectrumCanvas" aria-label="Espectro harmônico f1 até f10"></canvas>
         </div>
       </section>
-    </main>
+    </aside>
 
-    <!-- Tactile Hardware Control Deck -->
-    <section class="control-deck" aria-label="Brass controls and practice sequencer">
-      <div class="deck-group deck-valves">
-        <div class="deck-head">
-          <span class="deck-label">PISTON BLOCK</span>
-          <div class="mini-seg" role="group" aria-label="Valve input mode">
-            <button type="button" class="mini-btn is-active" data-latch="latch">LATCH</button>
-            <button type="button" class="mini-btn" data-latch="hold">HOLD</button>
+    <!-- Dock Inferior Flutuante de Performance -->
+    <div class="hud-dock-wrap">
+      <div class="stage-hint-pill" aria-hidden="true">
+        Arraste para girar 3D | Role para zoom | Clique nos pistos
+      </div>
+
+      <section class="hud-dock glass-panel" aria-label="Pistos, parciais e extensão cromática">
+        <div class="dock-top-row">
+          <div class="dock-valves-cluster">
+            <div class="cluster-meta">
+              <span class="section-tag">Pistos</span>
+              <div class="mini-seg" role="group" aria-label="Modo de acionamento dos pistos">
+                <button type="button" class="mini-btn is-active" data-latch="latch">Travar</button>
+                <button type="button" class="mini-btn" data-latch="hold">Segurar</button>
+              </div>
+            </div>
+            <div class="valves-inline">
+              <div id="valveButtons" class="valve-buttons"></div>
+              <button type="button" id="blowBtn" class="blow-btn">
+                <span class="led" aria-hidden="true"></span>
+                <span id="blowLabel">Soprar (Espaço)</span>
+              </button>
+              <button type="button" id="clearValvesBtn" class="ctrl-btn-ghost open-btn">Aberto</button>
+            </div>
+          </div>
+
+          <div class="dock-partials-cluster">
+            <div class="cluster-meta">
+              <span class="section-tag">Parciais</span>
+              <span id="partialReadout" class="mono-meta num-val">n = 2</span>
+            </div>
+            <div id="partialButtons" class="partial-strip"></div>
           </div>
         </div>
 
-        <div id="valveButtons" class="valve-buttons"></div>
-
-        <div class="blow-row">
-          <button type="button" id="blowBtn" class="blow-btn">
-            <span class="led"></span>
-            <span id="blowLabel">BLOW HORN (SPACE)</span>
-          </button>
-          <button type="button" id="clearValvesBtn" class="hw-btn-ghost">OPEN</button>
+        <div class="dock-ribbon-row">
+          <div class="ribbon-head">
+            <div class="ribbon-title-wrap">
+              <span class="section-tag">Extensão Real &amp; Dedilhado Automático</span>
+              <span id="ribbonRangeLabel" class="mono-meta num-val">Fá#3 — Sol6 escrita</span>
+            </div>
+            <div class="zone-legend" aria-hidden="true">
+              <span class="legend-chip"><i class="dot-pedal"></i>Pedal</span>
+              <span class="legend-chip"><i class="dot-high"></i>Agudo</span>
+              <span class="legend-chip"><i class="dot-super"></i>Superagudo</span>
+            </div>
+          </div>
+          <div id="noteRibbon" class="note-ribbon" role="group" aria-label="Notas da extensão do instrumento"></div>
         </div>
-      </div>
-
-      <div class="deck-group deck-partial">
-        <div class="deck-head">
-          <span class="deck-label">HARMONIC PARTIAL (LIP TENSION)</span>
-          <span id="partialReadout" class="deck-meta">n = 2</span>
-        </div>
-        <div id="partialButtons" class="partial-strip"></div>
-
-        <div class="sliders-grid">
-          <label class="slider-ctrl">
-            <span>BREATH <strong id="breathVal">72%</strong></span>
-            <input id="breathSlider" type="range" min="15" max="100" value="72" />
-          </label>
-          <label class="slider-ctrl">
-            <span>AIR TEMP <strong id="tempVal">20 C</strong></span>
-            <input id="tempSlider" type="range" min="5" max="38" value="20" step="1" />
-          </label>
-          <label class="slider-ctrl">
-            <span>HALL REVERB <strong id="reverbVal">28%</strong></span>
-            <input id="reverbSlider" type="range" min="0" max="80" value="28" />
-          </label>
-          <label class="slider-ctrl">
-            <span>VIBRATO <strong id="vibratoVal">0%</strong></span>
-            <input id="vibratoSlider" type="range" min="0" max="100" value="0" />
-          </label>
-        </div>
-      </div>
-
-      <div class="deck-group deck-drill">
-        <div class="deck-head">
-          <span class="deck-label">ACOUSTIC DRILL SEQUENCER</span>
-          <span id="drillStepLabel" class="deck-meta">IDLE</span>
-        </div>
-        <select id="drillSelect" class="hw-select" aria-label="Select acoustic practice drill">
-          <option value="fourth_valve_lab">Intonation Proof (1-3 vs 4th / 1-2 vs 3rd)</option>
-          <option value="lip_slurs">Lip Slurs (Open Harmonics)</option>
-          <option value="bb_arpeggio">Bb Major Orchestral Arpeggio</option>
-          <option value="solemn_chorale">Solemn Chorale Cadence (Eb / Bb)</option>
-          <option value="chromatic_desc">Chromatic Piston Descent</option>
-        </select>
-
-        <div class="drill-actions">
-          <button type="button" id="playDrillBtn" class="hw-btn-primary">PLAY DRILL</button>
-          <button type="button" id="stopDrillBtn" class="hw-btn-ghost" disabled>STOP</button>
-        </div>
-
-        <p id="drillStatus" class="drill-status">Select a drill to automate valve mechanics and acoustic sweeps.</p>
-      </div>
-    </section>
-
-    <!-- Chromatic Playable Note Ribbon -->
-    <section class="ribbon-panel" aria-label="Chromatic note selector ribbon">
-      <div class="deck-head">
-        <span class="deck-label">CHROMATIC FINGERING RIBBON (AUTO-OPTIMAL VALVES)</span>
-        <span id="ribbonRangeLabel" class="deck-meta">F1 — Bb3 CONCERT</span>
-      </div>
-      <div id="noteRibbon" class="note-ribbon"></div>
-    </section>
+      </section>
+    </div>
   </div>
 
   <script type="module" src="./src/app.mjs"></script>

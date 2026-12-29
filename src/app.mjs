@@ -1,7 +1,7 @@
 /**
- * BRASS LAB - Main Application Controller
- * Coordinates physical acoustics, isometric valve rig, Web Audio brass synth,
- * live YIN microphone tuner, 60 FPS canvas visualizers, and drill sequencer.
+ * BRASS LAB - Controlador Principal do Estúdio Espacial 3D
+ * Integra física acústica exata, palco Three.js 3D, sintetizador Web Audio,
+ * afinador de microfone YIN, visualizadores Canvas 2D e estudos automatizados.
  */
 import {
   INSTRUMENTS,
@@ -10,7 +10,7 @@ import {
   suggestFingering,
   midiToNoteName,
 } from "./acoustics.mjs";
-import { createValveRig } from "./valve-rig.mjs";
+import { createBrassStage3D } from "./brass-stage-3d.mjs";
 import { BrassSynth } from "./synth.mjs";
 import { MicTuner } from "./tuner.mjs";
 import {
@@ -19,16 +19,29 @@ import {
   renderHarmonicSpectrum,
 } from "./visualizer.mjs";
 
+const INSTRUMENT_ORDER = ["trompete_bb", "flugel_bb", "tuba_bb"];
+const DEFAULT_INSTRUMENT = INSTRUMENTS.trompete_bb ? "trompete_bb" : Object.keys(INSTRUMENTS)[0];
+
+const DRILL_LABELS_PT = {
+  prova_afinacao: "Prova Afinação (1-3 / 3ª Bomba)",
+  extensao_3p: "Extensão 3P e Harmônicos",
+  flexibilidade: "Flexibilidade Labial",
+  coral_solene: "Coral Solene (Mib / Sib)",
+  cromatica: "Descida Cromática",
+};
+
 const state = {
-  instrumentKey: "tuba_bb",
+  instrumentKey: DEFAULT_INSTRUMENT,
   activeValves: [],
-  partial: 2,
+  partial: INSTRUMENTS[DEFAULT_INSTRUMENT]?.defaultPartial ?? 2,
+  thirdSlideCm: 0,
   tempC: 20,
   naturalPhysics: true,
   valveMode: "latch", // "latch" | "hold"
   breath: 0.72,
   reverbMix: 0.28,
   vibratoDepth: 0.0,
+  cameraPreset: "studio",
   blowing: false,
   micActive: false,
   micReading: null,
@@ -38,26 +51,30 @@ const state = {
 };
 
 const els = {
-  rigMount: document.getElementById("valveRigMount"),
-  rigTitle: document.getElementById("rigTitle"),
-  rigReadout: document.getElementById("rigReadout"),
+  stage3d: document.getElementById("stage3d"),
   modeBadge: document.getElementById("modeBadge"),
   physicsToggle: document.getElementById("physicsToggle"),
   physicsLabel: document.getElementById("physicsLabel"),
   micToggle: document.getElementById("micToggle"),
   micLabel: document.getElementById("micLabel"),
   micNotice: document.getElementById("micNotice"),
+  thirdSlideSection: document.getElementById("thirdSlideSection"),
+  thirdSlideSlider: document.getElementById("thirdSlideSlider"),
+  thirdSlideVal: document.getElementById("thirdSlideVal"),
+  thirdSlideRec: document.getElementById("thirdSlideRec"),
+  thirdSlideNote: document.getElementById("thirdSlideNote"),
+  autoSlideBtn: document.getElementById("autoSlideBtn"),
   tunerCanvas: document.getElementById("tunerCanvas"),
   waveCanvas: document.getElementById("waveCanvas"),
   spectrumCanvas: document.getElementById("spectrumCanvas"),
   waveTempLabel: document.getElementById("waveTempLabel"),
   audioStateLabel: document.getElementById("audioStateLabel"),
-  metricConcert: document.getElementById("metricConcert"),
   metricWritten: document.getElementById("metricWritten"),
+  metricConcert: document.getElementById("metricConcert"),
+  metricRegister: document.getElementById("metricRegister"),
   metricFingering: document.getElementById("metricFingering"),
   metricFreq: document.getElementById("metricFreq"),
   metricValveErr: document.getElementById("metricValveErr"),
-  metricDelta: document.getElementById("metricDelta"),
   sugText: document.getElementById("sugText"),
   valveButtons: document.getElementById("valveButtons"),
   blowBtn: document.getElementById("blowBtn"),
@@ -82,12 +99,52 @@ const els = {
   ribbonRangeLabel: document.getElementById("ribbonRangeLabel"),
 };
 
+function fmtPt(num, digits = 1) {
+  return Number(num).toFixed(digits).replace(".", ",");
+}
+
+function formatDualNote(noteObj) {
+  if (!noteObj) return "--";
+  if (noteObj.labelPt) return `${noteObj.labelPt} · ${noteObj.label}`;
+  return noteObj.label || "--";
+}
+
+function getRegisterLabel(midi, inst) {
+  const floor = inst.chromaticFloorMidi ?? inst.playableMidiRange[0];
+  if (midi < floor) return "Pedal";
+  if (inst.key === "tuba_bb") {
+    if (midi <= 35) return "Grave";
+    if (midi <= 47) return "Médio";
+    return "Agudo";
+  }
+  if (midi <= 59) return "Grave";
+  if (midi <= 71) return "Médio";
+  if (midi <= 82) return "Agudo";
+  return "Superagudo";
+}
+
+function getAudioStatePt(raw) {
+  if (raw === "running") return "ÁUDIO ATIVO";
+  if (raw === "suspended") return "EM ESPERA";
+  return "ÁUDIO PRONTO";
+}
+
 const synth = new BrassSynth();
 const micTuner = new MicTuner();
 
-const rig = createValveRig(els.rigMount, state.instrumentKey, {
-  onValveToggle: (vNum) => handleValveInput(vNum, true),
-});
+let stage3d = null;
+try {
+  stage3d = createBrassStage3D(els.stage3d, state.instrumentKey, {
+    onValveToggle: (vNum) => handleValveInput(vNum, true),
+  });
+} catch (err) {
+  if (els.stage3d) {
+    const fallback = document.createElement("div");
+    fallback.className = "stage-fallback";
+    fallback.textContent = "Palco WebGL indisponível neste navegador. Telemetria e síntese seguem ativas.";
+    els.stage3d.appendChild(fallback);
+  }
+}
 
 function getAcoustic() {
   return computeAcousticState({
@@ -96,6 +153,7 @@ function getAcoustic() {
     partial: state.partial,
     tempC: state.tempC,
     naturalPhysics: state.naturalPhysics,
+    thirdSlideCm: state.thirdSlideCm,
   });
 }
 
@@ -109,21 +167,43 @@ function showNotice(msg) {
   els.micNotice.textContent = msg;
 }
 
+function populateDrillOptions() {
+  if (!els.drillSelect || !DRILLS) return;
+  const availableKeys = Object.keys(DRILLS);
+  const preferredOrder = ["prova_afinacao", "extensao_3p", "flexibilidade", "coral_solene", "cromatica"];
+  const ordered = [
+    ...preferredOrder.filter((k) => availableKeys.includes(k)),
+    ...availableKeys.filter((k) => !preferredOrder.includes(k)),
+  ];
+  const currentVal = els.drillSelect.value;
+  els.drillSelect.innerHTML = "";
+  for (const key of ordered) {
+    const opt = document.createElement("option");
+    opt.value = key;
+    opt.textContent = DRILL_LABELS_PT[key] || DRILLS[key].name || key;
+    els.drillSelect.appendChild(opt);
+  }
+  if (ordered.includes(currentVal)) {
+    els.drillSelect.value = currentVal;
+  }
+}
+
 function buildValveButtons() {
   const inst = INSTRUMENTS[state.instrumentKey];
   const acoustic = getAcoustic();
   els.valveButtons.innerHTML = "";
-  els.valveButtons.style.gridTemplateColumns = `repeat(${inst.valves}, minmax(0, 1fr))`;
+  els.valveButtons.style.gridTemplateColumns = `repeat(${inst.valves}, minmax(50px, 1fr))`;
 
   for (const item of acoustic.valveBreakdown) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "valve-btn";
     btn.dataset.vbtn = String(item.valve);
+    btn.setAttribute("aria-label", `Pisto ${item.valve}, menos ${item.semitones} semitons`);
     btn.innerHTML =
-      `<span class="v-num">${item.valve}</span>` +
-      `<span class="v-semi">-${item.semitones} st</span>` +
-      `<span class="v-cm">+${item.addedCm.toFixed(1)}cm</span>`;
+      `<span class="v-top"><span class="v-num">${item.valve}</span>` +
+      `<span class="v-semi">-${item.semitones} st</span></span>` +
+      `<span class="v-cm">+${fmtPt(item.addedCm, 1)} cm</span>`;
 
     btn.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
@@ -148,8 +228,9 @@ function buildValveButtons() {
 
 function buildPartialButtons() {
   const inst = INSTRUMENTS[state.instrumentKey];
+  const count = inst.partials.length;
   els.partialButtons.innerHTML = "";
-  els.partialButtons.style.gridTemplateColumns = `repeat(${inst.partials.length}, minmax(0, 1fr))`;
+  els.partialButtons.style.gridTemplateColumns = `repeat(${count}, minmax(0, 1fr))`;
 
   for (const p of inst.partials) {
     const btn = document.createElement("button");
@@ -157,6 +238,7 @@ function buildPartialButtons() {
     btn.className = "partial-btn";
     btn.dataset.partial = String(p);
     btn.textContent = `n${p}`;
+    btn.title = `Parcial harmônica ${p}`;
     btn.addEventListener("click", () => {
       state.partial = p;
       syncState();
@@ -168,17 +250,40 @@ function buildPartialButtons() {
 function buildNoteRibbon() {
   const inst = INSTRUMENTS[state.instrumentKey];
   const [lo, hi] = inst.playableMidiRange;
-  els.ribbonRangeLabel.textContent = `${midiToNoteName(lo).label} — ${midiToNoteName(hi).label} CONCERT`;
+  const transpose = inst.transposeSemitones || 0;
+  const isTransposing = transpose > 0;
+  const floorMidi = inst.chromaticFloorMidi ?? lo;
+
+  const loNote = midiToNoteName(lo + transpose);
+  const hiNote = midiToNoteName(hi + transpose);
+  els.ribbonRangeLabel.textContent = `${loNote.labelPt || loNote.label} — ${hiNote.labelPt || hiNote.label} ${
+    isTransposing ? "escrita" : "real"
+  }`;
+
   els.noteRibbon.innerHTML = "";
 
   for (let midi = lo; midi <= hi; midi++) {
-    const note = midiToNoteName(midi);
-    const isAcc = note.name.includes("b");
+    const displayMidi = isTransposing ? midi + transpose : midi;
+    const note = midiToNoteName(displayMidi);
+    const labelPt = note.labelPt || note.label;
+    const match = labelPt.match(/^([^\d-]+)(-?\d+)$/);
+    const noteName = match ? match[1] : note.name;
+    const octave = match ? match[2] : String(note.octave);
+    const isAcc = note.name.includes("b") || noteName.includes("#") || noteName.includes("b");
+    const isPedal = midi < floorMidi;
+    const zone = getRegisterLabel(midi, inst);
+
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `note-key${isAcc ? " is-accidental" : ""}`;
+    let cls = "note-key";
+    if (isAcc) cls += " is-accidental";
+    if (isPedal) cls += " is-pedal";
+    else if (zone === "Superagudo") cls += " is-superhigh";
+    else if (zone === "Agudo") cls += " is-high";
+    btn.className = cls;
     btn.dataset.midi = String(midi);
-    btn.innerHTML = `<span>${note.name}</span><small>${note.octave}</small>`;
+    btn.title = `${labelPt} (${zone})`;
+    btn.innerHTML = `<span>${noteName}</span><small>${octave}</small>`;
 
     btn.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
@@ -226,6 +331,27 @@ function handleValveInput(valveNum, isToggle) {
   }
 }
 
+function setThirdSlide(cm) {
+  const inst = INSTRUMENTS[state.instrumentKey];
+  const maxCm = inst.thirdSlideMaxCm ?? 3.5;
+  const clamped = Math.max(0, Math.min(maxCm, Number(cm) || 0));
+  state.thirdSlideCm = inst.hasThirdSlideTrigger ? clamped : 0;
+  els.thirdSlideSlider.value = String(state.thirdSlideCm);
+  syncState();
+}
+
+function setCameraPreset(preset) {
+  const valid = ["studio", "pistons", "bell"];
+  if (!valid.includes(preset)) return;
+  state.cameraPreset = preset;
+  document.querySelectorAll(".cam-btn").forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.cam === preset);
+  });
+  if (stage3d && typeof stage3d.setCameraPreset === "function") {
+    stage3d.setCameraPreset(preset);
+  }
+}
+
 function switchInstrument(newKey) {
   if (!INSTRUMENTS[newKey] || newKey === state.instrumentKey) return;
   stopDrill();
@@ -233,12 +359,18 @@ function switchInstrument(newKey) {
   const inst = INSTRUMENTS[newKey];
   state.activeValves = [];
   state.partial = inst.defaultPartial;
+  state.thirdSlideCm = 0;
+
+  els.thirdSlideSlider.max = String(inst.thirdSlideMaxCm ?? 3.5);
+  els.thirdSlideSlider.value = "0";
 
   document.querySelectorAll("[data-inst]").forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.inst === newKey);
   });
 
-  rig.setInstrument(newKey);
+  if (stage3d && typeof stage3d.setInstrument === "function") {
+    stage3d.setInstrument(newKey);
+  }
   micTuner.setInstrument(newKey);
   buildValveButtons();
   buildPartialButtons();
@@ -246,11 +378,53 @@ function switchInstrument(newKey) {
   syncState();
 }
 
+function buildDiagnosticText(ac, inst, sug) {
+  const err = ac.valveErrorCents;
+  const errSign = err > 0 ? "+" : "";
+  const recCm = ac.recommendedSlidePullCm ?? 0;
+
+  if (inst.hasThirdSlideTrigger) {
+    if (recCm > 0.05 && Math.abs(err) > 5.5) {
+      return `Puxe a 3ª bomba em +${fmtPt(recCm, 1)} cm para zerar (${errSign}${fmtPt(err, 1)}c)`;
+    }
+    if (Math.abs(err) <= 5.5 && state.thirdSlideCm > 0.05) {
+      return `Afinação compensada pelo gatilho (+${fmtPt(state.thirdSlideCm, 1)} cm).`;
+    }
+  } else if (sug && sug.primary) {
+    const curLabel = ac.fingeringLabelPt || ac.fingeringLabel || "Aberto";
+    if (
+      sug.primary.valves.includes(4) &&
+      !ac.activeValves.includes(4) &&
+      Math.abs(err) > Math.abs(sug.primary.valveErrorCents) + 3
+    ) {
+      return "Use o 4º pisto [4] para zerar o desvio";
+    }
+    if (
+      (sug.primary.fingeringLabelPt || sug.primary.fingeringLabel) !== curLabel &&
+      Math.abs(err) > Math.abs(sug.primary.valveErrorCents) + 3
+    ) {
+      return `Use [${sug.primary.fingeringLabel}] (n=${sug.primary.partial}) para reduzir para ${fmtPt(
+        sug.primary.valveErrorCents,
+        1
+      )}c`;
+    }
+  }
+
+  const extra = ac.partial === 7 ? " · 7º harmônico ~31c baixo" : "";
+  if (ac.activeValves.length === 0) {
+    return `Tubo aberto centrado (${fmtPt(err, 1)}c).${extra}`;
+  }
+  const fLabel = ac.fingeringLabelPt || ac.fingeringLabel;
+  return `Dedilhado [${fLabel}] estável (${errSign}${fmtPt(err, 1)}c).${extra}`;
+}
+
 function syncState() {
   const inst = INSTRUMENTS[state.instrumentKey];
   const ac = getAcoustic();
+  const hasTrigger = Boolean(inst.hasThirdSlideTrigger);
+  const recPull = ac.recommendedSlidePullCm ?? 0;
 
-  // Push parameters to Web Audio synth
+  // Atualizar sintetizador
   synth.setParams({
     frequencyHz: ac.frequencyHz,
     breath: state.breath,
@@ -259,67 +433,88 @@ function syncState() {
     vibratoDepth: state.vibratoDepth,
   });
 
-  // Update isometric valve rig (when mic is listening and detects a note, display suggested valves!)
-  const rigValves =
+  // Atualizar palco 3D
+  const stageValves =
     state.micActive && state.micReading && state.micReading.suggestedFingering
       ? state.micReading.suggestedFingering.valves
       : ac.activeValves;
 
-  rig.update({
-    activeValves: rigValves,
-    blowing: state.blowing || (state.micActive && Boolean(state.micReading)),
-    breath: state.micActive && state.micReading ? Math.min(1, state.micReading.rms * 6) : state.breath,
-  });
+  if (stage3d && typeof stage3d.update === "function") {
+    stage3d.update({
+      activeValves: stageValves,
+      thirdSlideCm: state.thirdSlideCm,
+      blowing: state.blowing || (state.micActive && Boolean(state.micReading)),
+      breath:
+        state.micActive && state.micReading
+          ? Math.min(1, state.micReading.rms * 6)
+          : state.breath,
+      valveErrorCents: ac.valveErrorCents,
+    });
+  }
 
-  // Update DOM readouts
-  els.rigTitle.textContent = inst.name.toUpperCase();
-  els.rigReadout.textContent = `L = ${ac.totalLengthCm.toFixed(1)} cm // ${ac.fingeringLabel}`;
-  els.waveTempLabel.textContent = `${state.tempC.toFixed(1)} C // c = ${ac.speedOfSoundMs.toFixed(1)} m/s`;
+  // Atualizar seção do gatilho da 3ª bomba
+  els.thirdSlideSlider.disabled = !hasTrigger;
+  els.autoSlideBtn.disabled = !hasTrigger;
+  els.thirdSlideNote.hidden = hasTrigger;
+  els.thirdSlideVal.textContent = `${fmtPt(state.thirdSlideCm, 1)} cm`;
+  els.thirdSlideRec.textContent = hasTrigger
+    ? `Rec: +${fmtPt(recPull, 1)} cm`
+    : "Não aplicável";
+  const writtenLabelEl = els.metricWritten?.previousElementSibling;
+  if (writtenLabelEl) {
+    writtenLabelEl.textContent = inst.transposeSemitones > 0 ? "Escrita (Sib)" : "Nota (Clave Fá)";
+  }
+
+  // Cabeçalhos e controles
+  els.waveTempLabel.textContent = `${fmtPt(state.tempC, 1)} °C · ${fmtPt(ac.speedOfSoundMs, 1)} m/s`;
   els.partialReadout.textContent = `n = ${ac.partial}`;
   els.physicsToggle.classList.toggle("is-active", state.naturalPhysics);
-  els.physicsLabel.textContent = state.naturalPhysics ? "NATURAL PHYSICS" : "COMPENSATED";
+  els.physicsLabel.textContent = state.naturalPhysics ? "Física Natural" : "Compensada";
   els.blowBtn.classList.toggle("is-blowing", state.blowing);
-  els.blowLabel.textContent = state.blowing ? "SOUNDING (RELEASE SPACE)" : "BLOW HORN (SPACE)";
+  els.blowLabel.textContent = state.blowing ? "Soando (Solte Espaço)" : "Soprar (Espaço)";
 
+  // Telemetria
   if (state.micActive && state.micReading) {
     const r = state.micReading;
     const sf = r.suggestedFingering;
-    els.metricConcert.textContent = r.note.label;
-    els.metricWritten.textContent = midiToNoteName(r.nearestMidi + inst.transposeSemitones).label;
-    els.metricFingering.textContent = sf ? sf.fingeringLabel : "--";
-    els.metricFreq.textContent = `${r.frequency.toFixed(2)} Hz`;
-    els.metricValveErr.textContent = `${r.cents > 0 ? "+" : ""}${r.cents.toFixed(1)} c`;
-    els.metricValveErr.className = `metric-val ${Math.abs(r.cents) <= 5.5 ? "metric-pure" : "metric-sharp"}`;
-    els.metricDelta.textContent = sf ? `+${(sf.totalLengthCm - ac.openLengthCm).toFixed(1)} cm` : "--";
+    const writtenNote = midiToNoteName(r.nearestMidi + (inst.transposeSemitones || 0));
+    els.metricWritten.textContent = formatDualNote(writtenNote);
+    els.metricConcert.textContent = formatDualNote(r.note);
+    els.metricRegister.textContent = getRegisterLabel(r.nearestMidi, inst);
+    els.metricFingering.textContent = sf
+      ? sf.fingeringLabelPt || sf.fingeringLabel
+      : "--";
+    els.metricFreq.textContent = `${fmtPt(r.frequency, 2)} Hz`;
+    els.metricValveErr.textContent = `${r.cents > 0 ? "+" : ""}${fmtPt(r.cents, 1)} c`;
+    els.metricValveErr.className = `metric-val num-val ${
+      Math.abs(r.cents) <= 5.5 ? "metric-pure" : "metric-sharp"
+    }`;
     els.sugText.textContent = sf
-      ? `Suggested [${sf.fingeringLabel}] on n=${sf.partial} (${sf.valveErrorCents.toFixed(1)}c natural)`
-      : "Outside standard bore range";
+      ? `Sugerido [${sf.fingeringLabelPt || sf.fingeringLabel}] em n=${sf.partial} (${fmtPt(
+          sf.valveErrorCents,
+          1
+        )}c natural)`
+      : "Nota fora da extensão padrão do instrumento.";
   } else {
-    els.metricConcert.textContent = ac.concertNote.label;
-    els.metricWritten.textContent = ac.writtenNote.label;
-    els.metricFingering.textContent = ac.fingeringLabel;
-    els.metricFreq.textContent = `${ac.frequencyHz.toFixed(2)} Hz`;
+    els.metricWritten.textContent = formatDualNote(ac.writtenNote);
+    els.metricConcert.textContent = formatDualNote(ac.concertNote);
+    els.metricRegister.textContent =
+      ac.registerZone || getRegisterLabel(ac.targetMidi, inst);
+    els.metricFingering.textContent =
+      ac.fingeringLabelPt ||
+      (ac.activeValves.length === 0 ? "Aberto" : ac.activeValves.join("-"));
+    els.metricFreq.textContent = `${fmtPt(ac.frequencyHz, 2)} Hz`;
     const errSign = ac.valveErrorCents > 0 ? "+" : "";
-    els.metricValveErr.textContent = `${errSign}${ac.valveErrorCents.toFixed(1)} c`;
-    els.metricValveErr.className = `metric-val ${
+    els.metricValveErr.textContent = `${errSign}${fmtPt(ac.valveErrorCents, 1)} c`;
+    els.metricValveErr.className = `metric-val num-val ${
       Math.abs(ac.valveErrorCents) > 12 ? "metric-sharp" : "metric-pure"
     }`;
-    els.metricDelta.textContent = `+${ac.addedLengthCm.toFixed(1)} cm`;
 
     const sug = suggestFingering(ac.targetMidi, state.instrumentKey);
-    if (sug.primary) {
-      if (sug.primary.fingeringLabel !== ac.fingeringLabel && Math.abs(ac.valveErrorCents) > Math.abs(sug.primary.valveErrorCents) + 3) {
-        els.sugText.textContent = `Use [${sug.primary.fingeringLabel}] (n=${sug.primary.partial}) to drop error to ${sug.primary.valveErrorCents.toFixed(1)}c`;
-      } else {
-        const extra = ac.partial === 7 ? " | 7th partial ~31c flat" : "";
-        els.sugText.textContent = `[${ac.fingeringLabel}] optimal (${ac.valveErrorCents.toFixed(1)}c)${extra}`;
-      }
-    } else {
-      els.sugText.textContent = "Extended register fingering";
-    }
+    els.sugText.textContent = buildDiagnosticText(ac, inst, sug);
   }
 
-  // Highlight buttons
+  // Destaques visuais
   document.querySelectorAll("[data-vbtn]").forEach((btn) => {
     const num = Number(btn.dataset.vbtn);
     btn.classList.toggle("is-active", state.activeValves.includes(num));
@@ -332,10 +527,10 @@ function syncState() {
   });
 
   els.audioStateLabel.textContent = state.micActive
-    ? "MIC YIN ACTIVE"
+    ? "MICROFONE YIN"
     : state.blowing
-    ? "SYNTH SOUNDING"
-    : synth.getAudioState().toUpperCase();
+    ? "SINTETIZADOR ATIVO"
+    : getAudioStatePt(synth.getAudioState());
 }
 
 function stopDrill() {
@@ -348,19 +543,25 @@ function stopDrill() {
   }
   els.playDrillBtn.disabled = false;
   els.stopDrillBtn.disabled = true;
-  els.drillStepLabel.textContent = "IDLE";
+  els.drillStepLabel.textContent = "PRONTO";
   syncState();
 }
 
-function playDrill() {
+function playDrill(explicitKey) {
   stopDrill();
   if (state.micActive) toggleMic();
 
-  const drillKey = els.drillSelect.value;
+  const drillKey = explicitKey && DRILLS[explicitKey] ? explicitKey : els.drillSelect.value;
+  if (explicitKey && DRILLS[explicitKey]) {
+    els.drillSelect.value = explicitKey;
+  }
   const drill = DRILLS[drillKey];
   if (!drill) return;
   const steps = drill[state.instrumentKey] || [];
-  if (!steps.length) return;
+  if (!steps.length) {
+    els.drillStatus.textContent = "Este estudo não possui passos para o instrumento atual.";
+    return;
+  }
 
   state.drillRunning = true;
   els.playDrillBtn.disabled = true;
@@ -381,13 +582,20 @@ function playDrill() {
           state.partial = sug.primary.partial;
         }
       }
-      state.breath = step.breath ?? 0.75;
+      if (typeof step.thirdSlideCm === "number") {
+        const maxCm = INSTRUMENTS[state.instrumentKey].thirdSlideMaxCm ?? 3.5;
+        state.thirdSlideCm = INSTRUMENTS[state.instrumentKey].hasThirdSlideTrigger
+          ? Math.max(0, Math.min(maxCm, step.thirdSlideCm))
+          : 0;
+        els.thirdSlideSlider.value = String(state.thirdSlideCm);
+      }
+      state.breath = step.breath ?? 0.72;
       els.breathSlider.value = String(Math.round(state.breath * 100));
       els.breathVal.textContent = `${Math.round(state.breath * 100)}%`;
 
       state.blowing = true;
-      els.drillStepLabel.textContent = `STEP ${idx + 1}/${steps.length}`;
-      els.drillStatus.textContent = `Playing: ${step.label}`;
+      els.drillStepLabel.textContent = `PASSO ${idx + 1}/${steps.length}`;
+      els.drillStatus.textContent = `Executando: ${step.label}`;
       syncState();
       synth.noteOn();
     }, offsetMs);
@@ -396,7 +604,7 @@ function playDrill() {
   });
 
   const endTimer = setTimeout(() => {
-    els.drillStatus.textContent = `Completed: ${drill.name}`;
+    els.drillStatus.textContent = `Concluído: ${DRILL_LABELS_PT[drillKey] || drill.name}`;
     stopDrill();
   }, offsetMs + 180);
   state.drillTimers.push(endTimer);
@@ -409,7 +617,7 @@ async function toggleMic() {
     state.micActive = false;
     state.micReading = null;
     els.micToggle.classList.remove("is-active");
-    els.modeBadge.textContent = "SYNTH MODEL";
+    els.modeBadge.textContent = "MODELO";
     els.modeBadge.classList.remove("is-mic");
     syncState();
     return;
@@ -429,7 +637,7 @@ async function toggleMic() {
       showNotice(msg);
       state.micActive = false;
       els.micToggle.classList.remove("is-active");
-      els.modeBadge.textContent = "SYNTH MODEL";
+      els.modeBadge.textContent = "MODELO";
       els.modeBadge.classList.remove("is-mic");
     },
   });
@@ -437,15 +645,19 @@ async function toggleMic() {
   if (micTuner.running) {
     state.micActive = true;
     els.micToggle.classList.add("is-active");
-    els.modeBadge.textContent = "LIVE MIC YIN";
+    els.modeBadge.textContent = "MIC YIN";
     els.modeBadge.classList.add("is-mic");
     syncState();
   }
 }
 
-// Wire controls
+// Eventos de UI
 document.querySelectorAll("[data-inst]").forEach((btn) => {
   btn.addEventListener("click", () => switchInstrument(btn.dataset.inst));
+});
+
+document.querySelectorAll(".cam-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setCameraPreset(btn.dataset.cam));
 });
 
 document.querySelectorAll("[data-latch]").forEach((btn) => {
@@ -463,6 +675,17 @@ els.physicsToggle.addEventListener("click", () => {
 });
 
 els.micToggle.addEventListener("click", () => toggleMic());
+
+els.thirdSlideSlider.addEventListener("input", () => {
+  setThirdSlide(Number(els.thirdSlideSlider.value));
+});
+
+els.autoSlideBtn.addEventListener("click", () => {
+  const inst = INSTRUMENTS[state.instrumentKey];
+  if (!inst.hasThirdSlideTrigger) return;
+  const ac = getAcoustic();
+  setThirdSlide(ac.recommendedSlidePullCm ?? 0);
+});
 
 els.clearValvesBtn.addEventListener("click", () => {
   state.activeValves = [];
@@ -494,7 +717,7 @@ els.breathSlider.addEventListener("input", () => {
 });
 els.tempSlider.addEventListener("input", () => {
   state.tempC = Number(els.tempSlider.value);
-  els.tempVal.textContent = `${state.tempC} C`;
+  els.tempVal.textContent = `${state.tempC} °C`;
   syncState();
 });
 els.reverbSlider.addEventListener("input", () => {
@@ -508,10 +731,16 @@ els.vibratoSlider.addEventListener("input", () => {
   syncState();
 });
 
-els.playDrillBtn.addEventListener("click", playDrill);
+els.playDrillBtn.addEventListener("click", () => playDrill());
 els.stopDrillBtn.addEventListener("click", stopDrill);
 
-// Keyboard mapping (real horn ergonomics)
+window.addEventListener("resize", () => {
+  if (stage3d && typeof stage3d.resize === "function") {
+    stage3d.resize();
+  }
+});
+
+// Atalhos de teclado
 const KEY_VALVE_MAP = {
   1: 1,
   2: 2,
@@ -553,7 +782,10 @@ window.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     const partials = INSTRUMENTS[state.instrumentKey].partials;
     const idx = partials.indexOf(state.partial);
-    const nextIdx = k === "arrowup" ? Math.min(partials.length - 1, idx + 1) : Math.max(0, idx - 1);
+    const nextIdx =
+      k === "arrowup"
+        ? Math.min(partials.length - 1, idx + 1)
+        : Math.max(0, idx - 1);
     state.partial = partials[nextIdx];
     syncState();
     return;
@@ -561,7 +793,10 @@ window.addEventListener("keydown", (ev) => {
 
   if (k === "tab") {
     ev.preventDefault();
-    switchInstrument(state.instrumentKey === "tuba_bb" ? "flugel_bb" : "tuba_bb");
+    const activeOrder = INSTRUMENT_ORDER.filter((id) => Boolean(INSTRUMENTS[id]));
+    const curIdx = activeOrder.indexOf(state.instrumentKey);
+    const nextKey = activeOrder[(curIdx + 1) % activeOrder.length];
+    switchInstrument(nextKey);
     return;
   }
 
@@ -583,16 +818,16 @@ window.addEventListener("keyup", (ev) => {
   }
 });
 
-// 60 FPS Canvas Telemetry Render Loop
+// Loop de renderização 60 FPS para instrumentos Canvas 2D
 function animate(nowMs) {
   const timeSec = nowMs / 1000;
   const ac = getAcoustic();
 
   let targetCents = ac.totalCentsOffset;
   let hasSignal = true;
-  let noteLabel = ac.concertNote.label;
+  let noteLabel = ac.writtenNote?.labelPt || ac.concertNote?.labelPt || ac.concertNote.label;
   let freqHz = ac.frequencyHz;
-  let sourceLabel = state.naturalPhysics ? "NATURAL" : "COMP";
+  let sourceLabel = state.naturalPhysics ? "NATURAL" : "COMPENSADA";
   let clarity = null;
   let freqData = synth.getFrequencyData();
   let sampleRate = synth.getSampleRate();
@@ -602,7 +837,7 @@ function animate(nowMs) {
     sourceLabel = "MIC YIN";
     if (state.micReading) {
       targetCents = state.micReading.cents;
-      noteLabel = state.micReading.note.label;
+      noteLabel = state.micReading.note?.labelPt || state.micReading.note.label;
       freqHz = state.micReading.frequency;
       clarity = state.micReading.clarity;
       freqData = state.micReading.freqData;
@@ -656,25 +891,28 @@ function animate(nowMs) {
   requestAnimationFrame(animate);
 }
 
-// Initial boot
+// Inicialização
+populateDrillOptions();
 buildValveButtons();
 buildPartialButtons();
 buildNoteRibbon();
 syncState();
 requestAnimationFrame(animate);
 
-// Debug hook for automated testing (read-only/trigger state cleanly)
+// Contrato de inspeção e controle automatizado
 window.__BRASS_LAB__ = {
   getState: () => ({ ...state, acoustic: getAcoustic() }),
+  setInstrument: (key) => switchInstrument(key),
   setValves: (arr) => {
     state.activeValves = Array.isArray(arr) ? arr.slice().sort((a, b) => a - b) : [];
     syncState();
   },
-  setInstrument: (key) => switchInstrument(key),
   setPartial: (p) => {
     state.partial = p;
     syncState();
   },
+  setThirdSlide: (cm) => setThirdSlide(cm),
+  setCameraPreset: (preset) => setCameraPreset(preset),
   playDrill,
   stopDrill,
 };
