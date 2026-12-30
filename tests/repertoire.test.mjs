@@ -19,18 +19,21 @@ test("noteStrToMidi parses sharps, flats, naturals, and rests accurately", () =>
   assert.equal(noteStrToMidi(null), null);
 });
 
-test("REPERTOIRE contains 12 unique songs (3 JVKE motifs + 9 full public-domain works)", () => {
-  assert.equal(REPERTOIRE.length, 12);
+test("REPERTOIRE contains 17 unique songs (3 JVKE motifs + 14 full public-domain works including 5 CCB hymns)", () => {
+  assert.equal(REPERTOIRE.length, 17);
   const ids = new Set(REPERTOIRE.map((s) => s.id));
-  assert.equal(ids.size, 12);
+  assert.equal(ids.size, 17);
 
   const excerpts = REPERTOIRE.filter((s) => s.isExcerpt);
   const fullWorks = REPERTOIRE.filter((s) => !s.isExcerpt);
   assert.equal(excerpts.length, 3);
-  assert.equal(fullWorks.length, 9);
+  assert.equal(fullWorks.length, 14);
 
   for (const id of ["jvke_golden_hour", "jvke_falling_in_love", "jvke_her"]) {
     assert.ok(excerpts.some((s) => s.id === id));
+  }
+  for (const id of ["ccb_374", "ccb_375", "ccb_248", "ccb_433", "ccb_106"]) {
+    assert.ok(fullWorks.some((s) => s.id === id), `Missing CCB hymn: ${id}`);
   }
 
   for (const song of fullWorks) {
@@ -45,7 +48,7 @@ test("REPERTOIRE contains 12 unique songs (3 JVKE motifs + 9 full public-domain 
   }
 });
 
-test("Every song compiles cleanly inside playable range with monotonic timestamps (36 combos)", () => {
+test("Every song compiles cleanly inside playable range with monotonic timestamps (51 combos)", () => {
   const instKeys = Object.keys(INSTRUMENTS);
   for (const song of REPERTOIRE) {
     for (const instKey of instKeys) {

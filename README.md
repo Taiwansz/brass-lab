@@ -19,7 +19,8 @@ Bancada acústica interativa em **3D WebGL (Three.js offline)**, sintetizador f�
   - Mostrador analógico de afinação (`-50` a `+50 cents`) com estados em PT-BR (**AFINADO**, **ALTO**, **BAIXO**, **SEM SINAL**).
   - Simulação em tempo real da onda estacionária de pressão no tubo cônico (**BOCAL**, **TUBO ABERTO**, **+PISTOS**).
   - Analisador de **Espectro Harmônico (f1–f10)** com retenção de pico.
-- **Repertório Completo (12 Obras + Importador Offline `.mid` / `.musicxml` / `.abc`)**:
+- **Repertório Completo (17 Obras + Importador Offline `.mid` / `.musicxml` / `.abc`)**:
+  - **5 Hinos Completos do Hinário 5 CCB** (forma litúrgica integral `Introdução + Estrofes + Coros + Amém`, nos tons oficiais): *Hino 374 — Santo! Santo! Santo!* (`Mib`), *Hino 375 — A paz Eu vos deixo* (`Dó`), *Hino 248 — Glória! Aleluia! Sinto Jesus* (`Ré`), *Hino 433 — Na santa escola* (`Sib`) e *Hino 106 — Em nome do nosso Redentor* (`Sol`).
   - **9 Obras Integrais em Domínio Público** (forma multi-seção `Intro / A / B / C / Coda`, 42s–65s+): *Hino à Alegria* (Beethoven), *Marcha Triunfal de Aida* (Verdi), *Abertura Guilherme Tell* (Rossini), *Sinfonia do Novo Mundo - Largo* (Dvořák), *Assim Falou Zaratustra* (Strauss), *Na Gruta do Rei da Montanha* (Grieg), *When the Saints Go Marching In*, *Tico-Tico no Fubá* (Zequinha de Abreu — rondó completo) e *The Entertainer* (Scott Joplin).
   - **3 Motivos Pop Atual / JVKE** (excertos de demonstração): *golden hour*, *this is what falling in love feels like* e *her*.
   - **Importador Local Offline (`src/score-importer.mjs`)**: clique em **Importar** ou arraste qualquer arquivo `.mid`, `.midi`, `.musicxml`, `.xml` ou `.abc` direto na tela (inclusive músicas comerciais completas baixadas no seu computador). Seleciona automaticamente a faixa melódica e ajusta a oitava para Trompete Sib 3P, Flugelhorn Sib 3P ou Tuba Sib 4P.
